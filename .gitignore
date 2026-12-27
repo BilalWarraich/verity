@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+.env
+/eval-report.md
+/eval-report.json
+*.log

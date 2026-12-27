@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      live:
+        description: "Also run the eval against Claude (needs the ANTHROPIC_API_KEY secret)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  eval:
+    # The regression gate: retrieval, grounding and refusal metrics must stay above
+    # evals/thresholds.json. Runs offline, so it needs no secrets and is deterministic.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run eval suite
+        run: npx tsx src/cli.ts eval --out eval-report.md --json eval-report.json
+      - name: Publish report to the job summary
+        if: always()
+        run: cat eval-report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-report
+          path: eval-report.*
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t verity:ci .
+      - name: Smoke test the container
+        run: |
+          docker run -d --name verity -p 3000:3000 verity:ci
+          for i in $(seq 1 30); do curl -fs localhost:3000/healthz && break; sleep 1; done
+          curl -fs -X POST localhost:3000/v1/ask -H 'content-type: application/json' \
+            -d '{"question":"How do I force a TLS certificate renewal?"}' | tee answer.json
+          grep -q 'cmctl renew' answer.json
+          docker logs verity
+
+  live-eval:
+    if: github.event_name == 'workflow_dispatch' && inputs.live
+    runs-on: ubuntu-latest
+    env:
+      VERITY_PROVIDER: anthropic
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Eval against Claude
+        run: npx tsx src/cli.ts eval --concurrency 4 --out eval-report-live.md
+      - if: always()
+        run: cat eval-report-live.md >> "$GITHUB_STEP_SUMMARY"

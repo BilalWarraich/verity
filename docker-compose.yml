@@ -1,0 +1,13 @@
+services:
+  verity:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # offline needs no key. Set VERITY_PROVIDER=anthropic and ANTHROPIC_API_KEY to use Claude.
+      VERITY_PROVIDER: ${VERITY_PROVIDER:-offline}
+      VERITY_MODEL: ${VERITY_MODEL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      # Point Verity at your own runbooks by mounting them over the sample corpus.
+      - ./corpus:/app/corpus:ro

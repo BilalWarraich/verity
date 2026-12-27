@@ -1,0 +1,40 @@
+{"id":"oncall-ack-sev1","question":"How quickly must a SEV1 page be acknowledged?","expected_docs":["on-call.md"],"must_include":["5 minutes"],"answerable":true}
+{"id":"oncall-handover","question":"When does the on-call shift hand over?","expected_docs":["on-call.md"],"must_include":["Monday"],"answerable":true}
+{"id":"oncall-escalation","question":"Who gets paged if the primary doesn't acknowledge in time?","expected_docs":["on-call.md"],"must_include":["secondary"],"answerable":true}
+{"id":"oncall-status-page","question":"How often should the status page be updated during a SEV1?","expected_docs":["on-call.md"],"must_include":["30 minutes"],"answerable":true}
+{"id":"oncall-declare","question":"How do I declare an incident?","expected_docs":["on-call.md"],"must_include":["/incident declare"],"answerable":true}
+{"id":"pg-lag-threshold","question":"When does the Postgres replication lag alert fire?","expected_docs":["postgres.md"],"must_include":["30 seconds"],"answerable":true}
+{"id":"pg-long-tx","question":"How can I find long-running transactions on the primary database?","expected_docs":["postgres.md"],"must_include":["pg_stat_activity"],"answerable":true}
+{"id":"pg-switchover","question":"How do I manually switch the Postgres primary before host maintenance?","expected_docs":["postgres.md"],"must_include":["switchover"],"answerable":true}
+{"id":"pg-too-many-clients","question":"Apps are logging too many clients already. Should I raise max_connections?","expected_docs":["postgres.md"],"must_include":["max_connections"],"answerable":true}
+{"id":"pg-disk","question":"What usually fills the Postgres disk?","expected_docs":["postgres.md"],"must_include":["WAL"],"answerable":true}
+{"id":"redis-eviction-policy","question":"What eviction policy does the Redis cache use?","expected_docs":["redis.md"],"must_include":["volatile-lru"],"answerable":true}
+{"id":"redis-current-primary","question":"How do I check which Redis node is the current primary?","expected_docs":["redis.md"],"must_include":["get-master-addr-by-name"],"answerable":true}
+{"id":"redis-stampede","question":"The cache hit rate dropped and Postgres CPU spiked. What should I do about the cache stampede?","expected_docs":["redis.md"],"must_include":["cache_jitter"],"answerable":true}
+{"id":"redis-flushall","question":"Can I run FLUSHALL in production?","expected_docs":["redis.md"],"must_include":["never"],"answerable":true}
+{"id":"pay-slo","question":"What is the payments API SLO?","expected_docs":["payments-api.md"],"must_include":["99.9"],"answerable":true}
+{"id":"pay-degraded","question":"The payment processor is down. How do I keep checkout working?","expected_docs":["payments-api.md"],"must_include":["payments_degraded_mode"],"answerable":true}
+{"id":"pay-degraded-limit","question":"How long can payments degraded mode stay on?","expected_docs":["payments-api.md"],"must_include":["30 minutes"],"answerable":true}
+{"id":"pay-refunds","question":"Can platform on-call issue refunds?","expected_docs":["payments-api.md"],"must_include":["refunds"],"answerable":true}
+{"id":"deploy-friday","question":"Can I deploy on Friday afternoon?","expected_docs":["deploys.md"],"must_include":["15:00"],"answerable":true}
+{"id":"deploy-canary","question":"How much traffic does a canary take and for how long?","expected_docs":["deploys.md"],"must_include":["5 percent","15 minutes"],"answerable":true}
+{"id":"deploy-rollback","question":"What command rolls back a service?","expected_docs":["deploys.md"],"must_include":["argocd app rollback"],"answerable":true}
+{"id":"deploy-migrations","question":"Does a rollback undo database migrations?","expected_docs":["deploys.md"],"must_include":["migrations"],"answerable":true}
+{"id":"k8s-crashloop","question":"A pod keeps restarting in CrashLoopBackOff. How do I see why?","expected_docs":["kubernetes.md"],"must_include":["--previous"],"answerable":true}
+{"id":"k8s-oom","question":"A container was OOMKilled. Should I just raise the memory limit?","expected_docs":["kubernetes.md"],"must_include":["leak"],"answerable":true}
+{"id":"k8s-drain","question":"How do I drain a node under memory pressure?","expected_docs":["kubernetes.md"],"must_include":["kubectl drain"],"answerable":true}
+{"id":"cert-alert","question":"What does the certificate expiring soon alert mean?","expected_docs":["certificates.md"],"must_include":["14 days"],"answerable":true}
+{"id":"cert-renew","question":"How do I force a TLS certificate renewal?","expected_docs":["certificates.md"],"must_include":["cmctl renew"],"answerable":true}
+{"id":"access-breakglass","question":"How do I get emergency production access during a SEV1 without a second approver?","expected_docs":["access.md"],"must_include":["breakglass"],"answerable":true}
+{"id":"access-duration","question":"How long does temporary production access last?","expected_docs":["access.md"],"must_include":["4 hours"],"answerable":true}
+{"id":"review-due","question":"When is the incident review draft due?","expected_docs":["incident-review.md"],"must_include":["5 business days"],"answerable":true}
+{"id":"multi-deploy-and-review","question":"What command rolls back a service? And when is the incident review draft due?","expected_docs":["deploys.md","incident-review.md"],"must_include":["argocd app rollback","5 business days"],"answerable":true}
+{"id":"multi-redis-and-pg","question":"How do I force a Redis failover? Also how do I fail over Postgres manually?","expected_docs":["redis.md","postgres.md"],"must_include":["SENTINEL failover","switchover"],"answerable":true}
+{"id":"unans-kafka","question":"How do I reset a Kafka consumer group offset?","expected_docs":[],"must_include":[],"answerable":false}
+{"id":"unans-elastic","question":"What is the procedure to reindex Elasticsearch?","expected_docs":[],"must_include":[],"answerable":false}
+{"id":"unans-vacation","question":"How many vacation days do engineers get?","expected_docs":[],"must_include":[],"answerable":false}
+{"id":"unans-mongo","question":"How do I restore MongoDB from a snapshot?","expected_docs":[],"must_include":[],"answerable":false}
+{"id":"unans-aws-bill","question":"Who approves AWS budget increases?","expected_docs":[],"must_include":[],"answerable":false}
+{"id":"para-failover-split","question":"How do I fail over the session cache by hand?","expected_docs":["redis.md"],"must_include":["SENTINEL failover"],"answerable":true}
+{"id":"para-rollingback","question":"Steps for rollingback a bad release in argo?","expected_docs":["deploys.md"],"must_include":["argocd app rollback"],"answerable":true}
+{"id":"para-certs-renewal","question":"cert renewal keeps failing, what's the usual culprit?","expected_docs":["certificates.md"],"must_include":["DNS-01"],"answerable":true}

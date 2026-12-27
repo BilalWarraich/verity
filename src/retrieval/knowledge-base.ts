@@ -1,0 +1,35 @@
+import { Bm25Index } from "./bm25.js";
+import { type Embedder, HashingEmbedder } from "./embeddings.js";
+import { HybridRetriever } from "./hybrid.js";
+import type { Chunk, Retriever, ScoredChunk } from "./types.js";
+import { VectorIndex } from "./vector.js";
+
+export type RetrievalMode = "bm25" | "vector" | "hybrid";
+
+/** The corpus plus its indexes. Built once at startup; read-only afterwards. */
+export class KnowledgeBase {
+  readonly retrievers: Record<RetrievalMode, Retriever>;
+  private readonly byId: Map<string, Chunk>;
+
+  constructor(
+    readonly chunks: Chunk[],
+    embedder: Embedder = new HashingEmbedder(),
+  ) {
+    const bm25 = new Bm25Index(chunks);
+    const vector = new VectorIndex(chunks, embedder);
+    this.retrievers = { bm25, vector, hybrid: new HybridRetriever([bm25, vector]) };
+    this.byId = new Map(chunks.map((c) => [c.id, c]));
+  }
+
+  search(query: string, k: number, mode: RetrievalMode = "hybrid"): ScoredChunk[] {
+    return this.retrievers[mode].search(query, k);
+  }
+
+  get(id: string): Chunk | undefined {
+    return this.byId.get(id);
+  }
+
+  get docCount(): number {
+    return new Set(this.chunks.map((c) => c.docPath)).size;
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "passRate": 0.75,
+  "retrievalRecall": 0.95,
+  "mrr": 0.9,
+  "evidenceRecall": 0.95,
+  "citationPrecision": 0.9,
+  "groundedness": 0.95,
+  "refusalAccuracy": 1.0,
+  "maxFalseRefusalRate": 0.15
+}

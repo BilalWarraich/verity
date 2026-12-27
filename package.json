@@ -1,0 +1,38 @@
+{
+  "name": "verity",
+  "version": "0.1.0",
+  "description": "Grounded question answering over your runbooks: hybrid retrieval, a tool-calling agent loop, citation verification with self-correction, and an eval harness that gates CI.",
+  "type": "module",
+  "license": "MIT",
+  "repository": "github:BilalWarraich/verity",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "verity": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "eval": "tsx src/cli.ts eval",
+    "ask": "tsx src/cli.ts ask",
+    "serve": "tsx src/cli.ts serve",
+    "start": "node dist/cli.js serve"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "fastify": "^5.12.10",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
