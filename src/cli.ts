@@ -18,7 +18,7 @@ const USAGE = `verity <command> [options]
 Commands:
   ingest                              Build the index snapshot for $VERITY_CORPUS
   ask "<question>" [--trace]          Answer one question from the corpus
-  search "<query>" [--mode hybrid]    Show raw retrieval results (bm25 | vector | hybrid | rerank)
+  search "<query>" [--mode rerank]    Show raw retrieval results (bm25 | vector | hybrid | rerank)
   eval [--dataset f] [--thresholds f] [--out f] [--json f] [--concurrency n] [--judge]
                                       Run the eval suite; exits 1 on regression
   serve                               Start the HTTP API on $PORT
@@ -31,7 +31,7 @@ async function main() {
     allowPositionals: true,
     options: {
       trace: { type: "boolean", default: false },
-      mode: { type: "string", default: "hybrid" },
+      mode: { type: "string", default: "rerank" },
       dataset: { type: "string", default: "evals/dataset.jsonl" },
       thresholds: { type: "string", default: "evals/thresholds.json" },
       out: { type: "string", default: "eval-report.md" },

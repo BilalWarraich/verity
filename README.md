@@ -64,7 +64,11 @@ runbooks keep working.
 Reciprocal Rank Fusion. RRF combines rankings rather than scores, so there is no need to
 calibrate BM25 scores against cosine similarities. The default embedder is a feature
 hashing model (word, bigram and character trigram features), which needs no network;
-anything implementing `Embedder` can replace it.
+anything implementing `Embedder` can replace it. A second stage (`src/retrieval/rerank.ts`)
+reorders the top 20 fused candidates with three cheap features: how many query terms are
+in the section heading, how tightly the terms cluster in the text, and whether query word
+pairs appear side by side. The agent uses this reranked search by default
+(`VERITY_RETRIEVAL`).
 
 **Agent loop** (`src/agent/loop.ts`). A hand-written tool-calling loop over a
 provider-neutral `ChatModel` interface:
@@ -133,18 +137,22 @@ Current results with the offline model ([full report](docs/eval-report.md)):
 | Metric                          | Value         |
 | ------------------------------- | ------------- |
 | Doc recall / evidence recall    | 100% / 97.1%  |
-| Citation precision              | 92.7%         |
+| Citation precision              | 96.0%         |
 | Groundedness                    | 100%          |
 | Correct refusals (unanswerable) | 100% (5 of 5) |
 | False refusals (answerable)     | 11.4%         |
 | Keyword recall                  | 74.3%         |
 | Pass rate                       | 77.5%         |
 
-| Retriever         | Doc recall@4 | MRR   | Evidence recall@4 |
-| ----------------- | ------------ | ----- | ----------------- |
-| BM25              | 100%         | 0.986 | 97.1%             |
-| Vectors (hashing) | 98.6%        | 0.971 | 95.7%             |
-| Hybrid (RRF)      | 100%         | 0.957 | 97.1%             |
+| Retriever         | Doc recall@4 | Doc MRR | Evidence recall@4 | Evidence MRR |
+| ----------------- | ------------ | ------- | ----------------- | ------------ |
+| BM25              | 100%         | 0.986   | 97.1%             | 0.924        |
+| Vectors (hashing) | 98.6%        | 0.971   | 95.7%             | 0.857        |
+| Hybrid (RRF)      | 100%         | 0.957   | 97.1%             | 0.871        |
+| Hybrid + rerank   | 100%         | 0.967   | 97.1%             | 0.905        |
+
+Evidence MRR is the reciprocal rank of the first passage that holds the fact, which is
+what decides the passage the answer quotes.
 
 How I read these:
 
@@ -156,6 +164,11 @@ How I read these:
 - **Hybrid doesn't beat BM25 here, and I left it that way.** The hashing embedder is
   lexical too, so fusing it adds little on an 11-document corpus. The ablation exists so
   that switching to a semantic embedding model is a measured decision, not an assumed one.
+- **Reranking helps, but not enough to beat BM25 alone.** It moves the passage with the
+  fact up (evidence MRR 0.871 to 0.905) and end to end it raised citation precision from
+  92.7% to 96.0% with the same pass rate, so it's the default. BM25 alone still ranks the
+  evidence slightly better (0.924), which says the vector side is adding noise on this
+  corpus. The weights are hand-set, not fitted to the eval set.
 - **Groundedness of 100% says the verifier and the offline model agree**, because the
   offline model quotes passages verbatim. The verifier's own behaviour is covered by unit
   tests with deliberately bad answers (uncited, weak and fabricated citations).
@@ -221,6 +234,7 @@ eval against Claude using an `ANTHROPIC_API_KEY` secret.
 | `VERITY_EFFORT`        | `medium`          | `low` to `max`               |
 | `VERITY_CORPUS`        | `corpus`          | folder of Markdown files     |
 | `VERITY_INDEX`         | `.verity/index.json` | snapshot path, or `off` to keep the index in memory only |
+| `VERITY_RETRIEVAL`     | `rerank`          | retriever for `search_docs`: `bm25`, `vector`, `hybrid` or `rerank` |
 | `VERITY_REPLAY`        | `off`             | `record`, `replay` or `auto` |
 | `VERITY_ON_UNGROUNDED` | `flag`            | `flag` or `refuse`           |
 
@@ -271,7 +285,7 @@ unknown blocks travel as `opaque`.
 src/
   agent/       loop, tools (Zod), system prompt
   grounding/   citation verifier and correction prompt
-  retrieval/   tokenizer, BM25, hashing embedder, vector index, RRF, knowledge base
+  retrieval/   tokenizer, BM25, hashing embedder, vector index, RRF, reranker, knowledge base
   ingest/      Markdown chunker and corpus loader
   llm/         Anthropic, offline, replay and scripted models
   eval/        dataset, metrics, runner, report, LLM judge

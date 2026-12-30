@@ -1,6 +1,6 @@
 # Verity eval report
 
-Model: `offline-extractive` · Cases: 40 · Started: 2026-12-27T06:43:51.874Z
+Model: `offline-extractive` · Cases: 40 · Started: 2026-12-30T04:50:39.874Z
 
 **Regression gate: passed**
 
@@ -10,24 +10,25 @@ Model: `offline-extractive` · Cases: 40 · Started: 2026-12-27T06:43:51.874Z
 |---|---|
 | Pass rate | 77.5% |
 | Retrieval recall (answerable) | 100.0% |
-| MRR | 0.957 |
+| MRR | 0.967 |
 | Evidence recall (key facts in retrieved passages) | 97.1% |
 | Keyword recall | 74.3% |
-| Citation precision | 92.7% |
+| Citation precision | 96.0% |
 | Groundedness | 100.0% |
 | Correct refusals (unanswerable) | 100.0% |
 | False refusals (answerable) | 11.4% |
-| Latency p50 / p95 | 1 ms / 2 ms |
+| Latency p50 / p95 | 1 ms / 5 ms |
 | Avg model calls / tool calls | 2.00 / 1.05 |
-| Tokens in / out | 36972 / 3372 |
+| Tokens in / out | 36947 / 3377 |
 
 ## Retrieval ablation (question as query, no model)
 
-| Retriever | Doc recall@4 | MRR | Evidence recall@4 |
-|---|---|---|---|
-| bm25 | 100.0% | 0.986 | 97.1% |
-| vector | 98.6% | 0.971 | 95.7% |
-| hybrid | 100.0% | 0.957 | 97.1% |
+| Retriever | Doc recall@4 | Doc MRR | Evidence recall@4 | Evidence MRR |
+|---|---|---|---|---|
+| bm25 | 100.0% | 0.986 | 97.1% | 0.924 |
+| vector | 98.6% | 0.971 | 95.7% | 0.857 |
+| hybrid | 100.0% | 0.957 | 97.1% | 0.871 |
+| rerank | 100.0% | 0.967 | 97.1% | 0.905 |
 
 ## Failures (9)
 
@@ -49,7 +50,7 @@ Symptoms are `FATAL: sorry, too many clients already` in application logs or PgB
 
 ```text
 Lag on one replica only usually points to disk or network on that host. [c:postgres.md#1]
-If the disk fills, check that the retention job ran in the last 24 hours. [c:analytics-postgres.md#3]
+The `PostgresDiskAlmostFull` alert fires at 85 percent disk usage. [c:postgres.md#4]
 ```
 
 ### redis-stampede

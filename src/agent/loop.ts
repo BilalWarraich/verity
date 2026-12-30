@@ -40,7 +40,7 @@ export const DEFAULT_AGENT_OPTIONS: AgentOptions = {
   maxCorrections: 1,
   maxTokens: 4096,
   defaultK: 4,
-  retrieval: "hybrid",
+  retrieval: "rerank",
   onUngrounded: "flag",
   verify: {},
 };
