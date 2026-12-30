@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -45,7 +45,7 @@ describe("openKnowledgeBase", () => {
     );
   });
 
-  it("rebuilds when the corpus changes", async () => {
+  it("updates the index when the corpus changes", async () => {
     const { dir, index } = await tempCorpus();
     await openKnowledgeBase({ corpusDir: dir, indexPath: index });
     await writeFile(
@@ -53,7 +53,7 @@ describe("openKnowledgeBase", () => {
       "# Kafka\n\n## Offsets\n\nReset offsets with the admin tool.",
     );
     const reopened = await openKnowledgeBase({ corpusDir: dir, indexPath: index });
-    expect(reopened.status).toBe("built");
+    expect(reopened.status).toBe("updated");
     expect(reopened.kb.docCount).toBe(3);
   });
 
@@ -88,5 +88,54 @@ describe("openKnowledgeBase on a read-only location", () => {
     expect(r.status).toBe("built");
     expect(r.saveError).toBeTruthy();
     expect(r.kb.chunks.length).toBeGreaterThan(0);
+  });
+});
+
+describe("incremental re-indexing", () => {
+  it("re-indexes only added, edited and deleted documents", async () => {
+    const { dir, index } = await tempCorpus();
+    const first = await openKnowledgeBase({ corpusDir: dir, indexPath: index });
+    const redisBefore = first.snapshot.docs.find((d) => d.path === "redis.md");
+
+    await writeFile(
+      join(dir, "deploys.md"),
+      `${FIXTURE_2}\n## Freeze\n\nNo deploys on weekends.\n`,
+    );
+    await writeFile(
+      join(dir, "kafka.md"),
+      "# Kafka\n\n## Offsets\n\nReset offsets with the admin tool.\n",
+    );
+    const second = await openKnowledgeBase({ corpusDir: dir, indexPath: index });
+
+    expect(second.status).toBe("updated");
+    expect(second.stats).toEqual({ reused: 1, changed: 1, added: 1, removed: 0 });
+    // The unchanged document is reused as is: same ids, same vectors.
+    expect(second.snapshot.docs.find((d) => d.path === "redis.md")).toEqual(redisBefore);
+    expect(second.kb.search("weekends freeze", 1)[0]?.chunk.docPath).toBe("deploys.md");
+    expect(second.kb.search("kafka offsets", 1)[0]?.chunk.docPath).toBe("kafka.md");
+
+    await rm(join(dir, "kafka.md"));
+    const third = await openKnowledgeBase({ corpusDir: dir, indexPath: index });
+    expect(third.stats).toEqual({ reused: 2, changed: 0, added: 0, removed: 1 });
+    expect(third.kb.docCount).toBe(2);
+    expect(third.kb.chunks.some((c) => c.docPath === "kafka.md")).toBe(false);
+  });
+
+  it("reports a fully current snapshot as loaded", async () => {
+    const { dir, index } = await tempCorpus();
+    await openKnowledgeBase({ corpusDir: dir, indexPath: index });
+    const again = await openKnowledgeBase({ corpusDir: dir, indexPath: index });
+    expect(again.status).toBe("loaded");
+    expect(again.stats).toEqual({ reused: 2, changed: 0, added: 0, removed: 0 });
+  });
+
+  it("re-indexes the same as a fresh build", async () => {
+    const { dir, index } = await tempCorpus();
+    await openKnowledgeBase({ corpusDir: dir, indexPath: index });
+    await writeFile(join(dir, "redis.md"), FIXTURE.replace("10 seconds", "20 seconds"));
+    const incremental = await openKnowledgeBase({ corpusDir: dir, indexPath: index });
+    const fresh = await openKnowledgeBase({ corpusDir: dir });
+    expect(incremental.kb.chunks).toEqual(fresh.kb.chunks);
+    expect(incremental.kb.vectors).toEqual(fresh.kb.vectors);
   });
 });

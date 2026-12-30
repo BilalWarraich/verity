@@ -37,21 +37,58 @@ export function corpusHash(files: CorpusFile[]): string {
   return h.digest("hex");
 }
 
-export function buildSnapshot(files: CorpusFile[], embedder: Embedder): IndexSnapshot {
+function buildDoc(file: CorpusFile, embedder: Embedder): DocEntry {
+  const chunks = chunkMarkdown(file.path, file.content);
   return {
-    version: INDEX_VERSION,
-    embedder: { name: embedder.name, dimensions: embedder.dimensions },
-    corpusHash: corpusHash(files),
-    createdAt: new Date().toISOString(),
-    docs: files.map((f) => {
-      const chunks = chunkMarkdown(f.path, f.content);
-      return {
-        path: f.path,
-        hash: hashText(f.content),
-        chunks,
-        vectors: embedder.embed(chunks.map(embeddingText)),
-      };
-    }),
+    path: file.path,
+    hash: hashText(file.content),
+    chunks,
+    vectors: embedder.embed(chunks.map(embeddingText)),
+  };
+}
+
+export interface IngestStats {
+  /** Documents whose chunks and embeddings were reused from the snapshot. */
+  reused: number;
+  changed: number;
+  added: number;
+  removed: number;
+}
+
+/**
+ * Build a snapshot for `files`, reusing the entries of `previous` whose content hash is
+ * unchanged. Only new and edited documents are chunked and embedded again; deleted ones
+ * drop out. Chunk ids are scoped to their document, so ids of unchanged documents (and
+ * any citations to them) stay the same.
+ */
+export function buildSnapshot(
+  files: CorpusFile[],
+  embedder: Embedder,
+  previous?: IndexSnapshot | null,
+): { snapshot: IndexSnapshot; stats: IngestStats } {
+  const old = new Map((previous?.docs ?? []).map((d) => [d.path, d]));
+  const stats: IngestStats = { reused: 0, changed: 0, added: 0, removed: 0 };
+  const docs = files.map((f) => {
+    const prev = old.get(f.path);
+    if (prev && prev.hash === hashText(f.content)) {
+      stats.reused++;
+      return prev;
+    }
+    if (prev) stats.changed++;
+    else stats.added++;
+    return buildDoc(f, embedder);
+  });
+  const current = new Set(files.map((f) => f.path));
+  stats.removed = [...old.keys()].filter((p) => !current.has(p)).length;
+  return {
+    snapshot: {
+      version: INDEX_VERSION,
+      embedder: { name: embedder.name, dimensions: embedder.dimensions },
+      corpusHash: corpusHash(files),
+      createdAt: new Date().toISOString(),
+      docs,
+    },
+    stats,
   };
 }
 
@@ -82,16 +119,21 @@ export const knowledgeBaseFrom = (snap: IndexSnapshot, embedder: Embedder) =>
 
 export interface OpenResult {
   kb: KnowledgeBase;
-  /** "loaded": snapshot was current. "built": corpus or embedder changed, index rebuilt. */
-  status: "loaded" | "built";
+  /**
+   * "loaded":  the snapshot was current and used as is.
+   * "updated": some documents changed; only those were re-indexed.
+   * "built":   no usable snapshot (missing, older format, other embedder); built from scratch.
+   */
+  status: "loaded" | "updated" | "built";
+  stats: IngestStats;
   snapshot: IndexSnapshot;
-  /** Set when a rebuilt index couldn't be written (e.g. a read-only filesystem). */
+  /** Set when a new index couldn't be written (e.g. a read-only filesystem). */
   saveError?: string;
 }
 
 /**
- * Open the knowledge base for a corpus, reusing the snapshot at `indexPath` when it was
- * built from the same files with the same embedder, and rebuilding (and saving) it otherwise.
+ * Open the knowledge base for a corpus. Reuses the snapshot at `indexPath` when it matches,
+ * re-indexes only the documents that changed when it doesn't, and saves the result.
  */
 export async function openKnowledgeBase(params: {
   corpusDir: string;
@@ -101,16 +143,25 @@ export async function openKnowledgeBase(params: {
 }): Promise<OpenResult> {
   const embedder = params.embedder ?? new HashingEmbedder();
   const files = await readCorpusFiles(params.corpusDir);
-  const existing = params.indexPath ? await loadSnapshot(params.indexPath) : null;
-  const current =
-    existing &&
-    existing.corpusHash === corpusHash(files) &&
-    existing.embedder.name === embedder.name &&
-    existing.embedder.dimensions === embedder.dimensions;
-  if (existing && current) {
-    return { kb: knowledgeBaseFrom(existing, embedder), status: "loaded", snapshot: existing };
+  const loaded = params.indexPath ? await loadSnapshot(params.indexPath) : null;
+  // Vectors from a different embedder are useless, so treat that snapshot as missing.
+  const previous =
+    loaded &&
+    loaded.embedder.name === embedder.name &&
+    loaded.embedder.dimensions === embedder.dimensions
+      ? loaded
+      : null;
+
+  if (previous && previous.corpusHash === corpusHash(files)) {
+    return {
+      kb: knowledgeBaseFrom(previous, embedder),
+      status: "loaded",
+      stats: { reused: previous.docs.length, changed: 0, added: 0, removed: 0 },
+      snapshot: previous,
+    };
   }
-  const snapshot = buildSnapshot(files, embedder);
+
+  const { snapshot, stats } = buildSnapshot(files, embedder, previous);
   let saveError: string | undefined;
   if (params.indexPath && params.save !== false) {
     // A cache we can't write is not fatal: serve from memory and say why.
@@ -118,5 +169,11 @@ export async function openKnowledgeBase(params: {
       saveError = err instanceof Error ? err.message : String(err);
     });
   }
-  return { kb: knowledgeBaseFrom(snapshot, embedder), status: "built", snapshot, saveError };
+  return {
+    kb: knowledgeBaseFrom(snapshot, embedder),
+    status: previous ? "updated" : "built",
+    stats,
+    snapshot,
+    saveError,
+  };
 }
