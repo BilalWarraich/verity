@@ -3,6 +3,12 @@ import { join, relative, sep } from "node:path";
 import type { Chunk } from "../retrieval/types.js";
 import { type ChunkOptions, chunkMarkdown } from "./chunker.js";
 
+export interface CorpusFile {
+  /** Path relative to the corpus root, POSIX-style. */
+  path: string;
+  content: string;
+}
+
 async function walk(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });
   const files = await Promise.all(
@@ -16,13 +22,18 @@ async function walk(dir: string): Promise<string[]> {
   return files.flat().sort();
 }
 
-/** Load every Markdown file under `dir` into chunks. Paths are stored relative and POSIX-style. */
-export async function loadCorpus(dir: string, options?: ChunkOptions): Promise<Chunk[]> {
+/** Every Markdown file under `dir`, sorted by path. */
+export async function readCorpusFiles(dir: string): Promise<CorpusFile[]> {
   const files = await walk(dir);
-  const chunks: Chunk[] = [];
-  for (const file of files) {
-    const docPath = relative(dir, file).split(sep).join("/");
-    chunks.push(...chunkMarkdown(docPath, await readFile(file, "utf8"), options));
-  }
-  return chunks;
+  return Promise.all(
+    files.map(async (file) => ({
+      path: relative(dir, file).split(sep).join("/"),
+      content: await readFile(file, "utf8"),
+    })),
+  );
+}
+
+/** Load every Markdown file under `dir` into chunks. */
+export async function loadCorpus(dir: string, options?: ChunkOptions): Promise<Chunk[]> {
+  return (await readCorpusFiles(dir)).flatMap((f) => chunkMarkdown(f.path, f.content, options));
 }
