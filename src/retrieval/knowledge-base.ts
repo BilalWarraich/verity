@@ -10,19 +10,27 @@ export type RetrievalMode = "bm25" | "vector" | "hybrid";
 export class KnowledgeBase {
   readonly retrievers: Record<RetrievalMode, Retriever>;
   private readonly byId: Map<string, Chunk>;
+  private readonly vectorIndex: VectorIndex;
 
   constructor(
     readonly chunks: Chunk[],
-    embedder: Embedder = new HashingEmbedder(),
+    readonly embedder: Embedder = new HashingEmbedder(),
+    vectors?: number[][],
   ) {
     const bm25 = new Bm25Index(chunks);
-    const vector = new VectorIndex(chunks, embedder);
+    const vector = new VectorIndex(chunks, embedder, vectors);
+    this.vectorIndex = vector;
     this.retrievers = { bm25, vector, hybrid: new HybridRetriever([bm25, vector]) };
     this.byId = new Map(chunks.map((c) => [c.id, c]));
   }
 
   search(query: string, k: number, mode: RetrievalMode = "hybrid"): ScoredChunk[] {
     return this.retrievers[mode].search(query, k);
+  }
+
+  /** Chunk embeddings, in the same order as `chunks`. */
+  get vectors(): number[][] {
+    return this.vectorIndex.vectors;
   }
 
   get(id: string): Chunk | undefined {
