@@ -58,11 +58,18 @@ async function main() {
 
   switch (command) {
     case "ingest": {
-      const docs = opened.snapshot.docs;
+      const { status, stats } = opened;
+      const verb = { loaded: "Index is current", updated: "Updated index", built: "Built index" }[
+        status
+      ];
       console.log(
-        `${opened.status === "loaded" ? "Index is current" : "Built index"}: ` +
-          `${docs.length} documents, ${kb.chunks.length} chunks -> ${config.VERITY_INDEX}`,
+        `${verb}: ${opened.snapshot.docs.length} documents, ${kb.chunks.length} chunks -> ${config.VERITY_INDEX}`,
       );
+      if (status === "updated") {
+        console.log(
+          `  re-indexed ${stats.changed} changed and ${stats.added} new, removed ${stats.removed}, reused ${stats.reused}`,
+        );
+      }
       return;
     }
     case "search": {

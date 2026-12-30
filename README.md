@@ -55,8 +55,10 @@ flowchart LR
 one section and carries its heading trail (`Redis Runbook > Failover`). Long sections are
 packed paragraph by paragraph; code fences are never split or mistaken for headings.
 Chunk ids (`redis.md#3`) are what the model cites. `verity ingest` saves chunks and embeddings
-to a snapshot keyed by a hash of the corpus and the embedder settings; every command reloads
-it when nothing changed and rebuilds it when something did.
+to a snapshot with a content hash per document. Every command reloads it when nothing
+changed; when files are added, edited or deleted, only those documents are chunked and
+embedded again. Chunk ids are scoped to their document, so citations to unchanged
+runbooks keep working.
 
 **Retrieval.** BM25 over an inverted index plus cosine search over embeddings, fused with
 Reciprocal Rank Fusion. RRF combines rankings rather than scores, so there is no need to
@@ -252,9 +254,9 @@ unknown blocks travel as `opaque`.
 
 - The corpus is 11 short, fictional runbooks. Numbers on a real corpus will be lower,
   and the thresholds would need re-baselining.
-- Search runs over in-memory indexes. Chunks and embeddings are cached in a JSON snapshot
-  (`.verity/index.json`), but any corpus change rebuilds all of it, and brute-force cosine
-  search suits thousands of chunks, not millions.
+- Search runs over in-memory indexes rebuilt from the snapshot on startup. The snapshot
+  is one JSON file rewritten on every change, and brute-force cosine search suits
+  thousands of chunks, not millions.
 - The hashing embedder is not semantic. "fail over the cache by hand" doesn't find
   "SENTINEL failover" well, which the paraphrase cases show.
 - The stemmer is a dozen suffix rules, not Porter.
