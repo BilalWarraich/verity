@@ -1,10 +1,12 @@
 import { Bm25Index } from "./bm25.js";
 import { type Embedder, HashingEmbedder } from "./embeddings.js";
 import { HybridRetriever } from "./hybrid.js";
+import { Reranker } from "./rerank.js";
 import type { Chunk, Retriever, ScoredChunk } from "./types.js";
 import { VectorIndex } from "./vector.js";
 
-export type RetrievalMode = "bm25" | "vector" | "hybrid";
+export type RetrievalMode = "bm25" | "vector" | "hybrid" | "rerank";
+export const RETRIEVAL_MODES: RetrievalMode[] = ["bm25", "vector", "hybrid", "rerank"];
 
 /** The corpus plus its indexes. Built once at startup; read-only afterwards. */
 export class KnowledgeBase {
@@ -20,7 +22,8 @@ export class KnowledgeBase {
     const bm25 = new Bm25Index(chunks);
     const vector = new VectorIndex(chunks, embedder, vectors);
     this.vectorIndex = vector;
-    this.retrievers = { bm25, vector, hybrid: new HybridRetriever([bm25, vector]) };
+    const hybrid = new HybridRetriever([bm25, vector]);
+    this.retrievers = { bm25, vector, hybrid, rerank: new Reranker(hybrid) };
     this.byId = new Map(chunks.map((c) => [c.id, c]));
   }
 

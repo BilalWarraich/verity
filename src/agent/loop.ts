@@ -14,7 +14,7 @@ import {
   type VerifyOptions,
   verifyAnswer,
 } from "../grounding/verify.js";
-import type { KnowledgeBase } from "../retrieval/knowledge-base.js";
+import type { KnowledgeBase, RetrievalMode } from "../retrieval/knowledge-base.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
 import { defaultTools, EvidenceLog, type Tool, type ToolContext, toToolSpec } from "./tools.js";
 
@@ -27,6 +27,8 @@ export interface AgentOptions {
   maxCorrections: number;
   maxTokens: number;
   defaultK: number;
+  /** Which retriever search_docs uses. */
+  retrieval: RetrievalMode;
   /** What to return when the answer is still ungrounded after corrections. */
   onUngrounded: "flag" | "refuse";
   verify: VerifyOptions;
@@ -38,6 +40,7 @@ export const DEFAULT_AGENT_OPTIONS: AgentOptions = {
   maxCorrections: 1,
   maxTokens: 4096,
   defaultK: 4,
+  retrieval: "hybrid",
   onUngrounded: "flag",
   verify: {},
 };
@@ -120,7 +123,12 @@ export async function runAgent(params: RunAgentParams): Promise<AgentResult> {
   const tools = params.tools ?? defaultTools;
   const byName = new Map(tools.map((t) => [t.name, t]));
   const evidence = new EvidenceLog();
-  const ctx: ToolContext = { kb: params.kb, evidence, defaultK: opts.defaultK };
+  const ctx: ToolContext = {
+    kb: params.kb,
+    evidence,
+    defaultK: opts.defaultK,
+    retrieval: opts.retrieval,
+  };
   const trace: TraceEvent[] = [];
   const emit = (e: TraceEvent) => {
     trace.push(e);

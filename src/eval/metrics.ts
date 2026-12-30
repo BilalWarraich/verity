@@ -1,5 +1,9 @@
 import type { AgentResult } from "../agent/loop.js";
-import type { KnowledgeBase, RetrievalMode } from "../retrieval/knowledge-base.js";
+import {
+  type KnowledgeBase,
+  RETRIEVAL_MODES,
+  type RetrievalMode,
+} from "../retrieval/knowledge-base.js";
 import type { EvalCase } from "./dataset.js";
 
 const docOf = (chunkId: string) => chunkId.split("#")[0] ?? chunkId;
@@ -33,6 +37,14 @@ export function evidenceRecall(mustInclude: string[], passages: string[]): numbe
     mustInclude.filter((k) => haystack.some((p) => p.includes(k.toLowerCase()))).length /
     mustInclude.length
   );
+}
+
+/** Reciprocal rank of the first passage holding any of the key facts (0 if none does). */
+export function evidenceMrr(mustInclude: string[], passages: string[]): number {
+  if (mustInclude.length === 0) return 1;
+  const keys = mustInclude.map((k) => k.toLowerCase());
+  const rank = passages.findIndex((p) => keys.some((k) => p.toLowerCase().includes(k)));
+  return rank === -1 ? 0 : 1 / (rank + 1);
 }
 
 export interface CaseResult {
@@ -166,12 +178,13 @@ export interface AblationRow {
   recall: number;
   mrr: number;
   evidenceRecall: number;
+  evidenceMrr: number;
 }
 
 /** Retrieval only, no model: how each retriever ranks the expected documents. */
 export function retrievalAblation(kb: KnowledgeBase, cases: EvalCase[], k = 4): AblationRow[] {
   const answerable = cases.filter((c) => c.answerable);
-  return (["bm25", "vector", "hybrid"] as const).map((mode) => {
+  return RETRIEVAL_MODES.map((mode) => {
     const scores = answerable.map((c) => {
       const hits = kb.search(c.question, k, mode);
       return {
@@ -183,6 +196,10 @@ export function retrievalAblation(kb: KnowledgeBase, cases: EvalCase[], k = 4): 
           c.must_include,
           hits.map((h) => h.chunk.text),
         ),
+        evidenceMrr: evidenceMrr(
+          c.must_include,
+          hits.map((h) => h.chunk.text),
+        ),
       };
     });
     return {
@@ -191,6 +208,7 @@ export function retrievalAblation(kb: KnowledgeBase, cases: EvalCase[], k = 4): 
       recall: mean(scores.map((s) => s.recall)),
       mrr: mean(scores.map((s) => s.mrr)),
       evidenceRecall: mean(scores.map((s) => s.evidence)),
+      evidenceMrr: mean(scores.map((s) => s.evidenceMrr)),
     };
   });
 }

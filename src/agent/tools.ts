@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ToolSpec } from "../core/types.js";
-import type { KnowledgeBase } from "../retrieval/knowledge-base.js";
+import type { KnowledgeBase, RetrievalMode } from "../retrieval/knowledge-base.js";
 import type { Chunk } from "../retrieval/types.js";
 
 /** Everything the tools have shown the model in this run. Citations are checked against it. */
@@ -33,6 +33,7 @@ export interface ToolContext {
   kb: KnowledgeBase;
   evidence: EvidenceLog;
   defaultK: number;
+  retrieval?: RetrievalMode;
 }
 
 export interface Tool<S extends z.ZodType = z.ZodType> {
@@ -66,7 +67,7 @@ export const searchDocs = define({
       .describe("How many passages to return (default 4)"),
   }),
   run({ query, k }, ctx) {
-    const hits = ctx.kb.search(query, k ?? ctx.defaultK);
+    const hits = ctx.kb.search(query, k ?? ctx.defaultK, ctx.retrieval);
     if (hits.length === 0) return "No passages matched. Try different terms.";
     for (const h of hits) ctx.evidence.record(h.chunk);
     return hits.map((h) => formatChunk(h.chunk, h.score)).join("\n\n---\n\n");

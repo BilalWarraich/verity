@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { EvidenceLog, searchDocs } from "../src/agent/tools.js";
+import type { RetrievalMode } from "../src/retrieval/knowledge-base.js";
 import { headingMatch, phraseMatch, proximity, Reranker } from "../src/retrieval/rerank.js";
 import { tokenize } from "../src/retrieval/tokenize.js";
 import type { Chunk, Retriever } from "../src/retrieval/types.js";
+import { fixtureKb } from "./helpers.js";
 
 const chunk = (id: string, text: string, section: string[] = []): Chunk => ({
   id,
@@ -72,5 +75,20 @@ describe("Reranker", () => {
   it("returns at most k results from a wider candidate pool", () => {
     const pool = Array.from({ length: 30 }, (_, i) => chunk(`c${i}`, "text"));
     expect(new Reranker(fixed(pool), { candidates: 25 }).search("q", 3)).toHaveLength(3);
+  });
+});
+
+describe("search_docs retrieval mode", () => {
+  it("searches with the retriever the agent was configured with", () => {
+    const kb = fixtureKb();
+    const run = (retrieval: RetrievalMode) =>
+      searchDocs.run(
+        { query: "eviction policy" },
+        { kb, evidence: new EvidenceLog(), defaultK: 1, retrieval },
+      );
+    const score = (out: string) => Number(/\(score ([\d.]+)\)/.exec(out)?.[1]);
+    expect(score(run("bm25"))).toBeGreaterThan(1); // raw BM25 score
+    expect(score(run("hybrid"))).toBeLessThan(0.1); // RRF score
+    expect(run("rerank")).toContain("[c:redis.md#2]");
   });
 });

@@ -33,10 +33,11 @@ export function renderReport(run: EvalRun): string {
     "",
     "## Retrieval ablation (question as query, no model)",
     "",
-    "| Retriever | Doc recall@4 | MRR | Evidence recall@4 |",
-    "|---|---|---|---|",
+    "| Retriever | Doc recall@4 | Doc MRR | Evidence recall@4 | Evidence MRR |",
+    "|---|---|---|---|---|",
     ...run.ablation.map(
-      (a) => `| ${a.mode} | ${pct(a.recall)} | ${a.mrr.toFixed(3)} | ${pct(a.evidenceRecall)} |`,
+      (a) =>
+        `| ${a.mode} | ${pct(a.recall)} | ${a.mrr.toFixed(3)} | ${pct(a.evidenceRecall)} | ${a.evidenceMrr.toFixed(3)} |`,
     ),
     "",
     `## Failures (${failed.length})`,

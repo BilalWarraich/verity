@@ -18,13 +18,13 @@ const USAGE = `verity <command> [options]
 Commands:
   ingest                              Build the index snapshot for $VERITY_CORPUS
   ask "<question>" [--trace]          Answer one question from the corpus
-  search "<query>" [--mode hybrid]    Show raw retrieval results (bm25 | vector | hybrid)
+  search "<query>" [--mode hybrid]    Show raw retrieval results (bm25 | vector | hybrid | rerank)
   eval [--dataset f] [--thresholds f] [--out f] [--json f] [--concurrency n] [--judge]
                                       Run the eval suite; exits 1 on regression
   serve                               Start the HTTP API on $PORT
 
 Environment: VERITY_PROVIDER (offline | anthropic), VERITY_MODEL, VERITY_EFFORT,
-VERITY_CORPUS, VERITY_INDEX, VERITY_REPLAY (off | record | replay | auto), VERITY_CASSETTES.`;
+VERITY_CORPUS, VERITY_INDEX, VERITY_RETRIEVAL, VERITY_REPLAY (off | record | replay | auto), VERITY_CASSETTES.`;
 
 async function main() {
   const { positionals, values } = parseArgs({
@@ -54,7 +54,10 @@ async function main() {
   });
   const { kb } = opened;
   if (opened.saveError) console.error(`warning: could not save index: ${opened.saveError}`);
-  const agentOptions = { onUngrounded: config.VERITY_ON_UNGROUNDED };
+  const agentOptions = {
+    onUngrounded: config.VERITY_ON_UNGROUNDED,
+    retrieval: config.VERITY_RETRIEVAL,
+  };
 
   switch (command) {
     case "ingest": {
