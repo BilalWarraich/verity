@@ -78,3 +78,15 @@ describe("openKnowledgeBase", () => {
     expect((await openKnowledgeBase({ corpusDir: dir, indexPath: index })).status).toBe("built");
   });
 });
+
+describe("openKnowledgeBase on a read-only location", () => {
+  it("still serves from memory and reports the save error", async () => {
+    const { dir } = await tempCorpus();
+    const blocker = join(dir, "not-a-dir");
+    await writeFile(blocker, "file in the way");
+    const r = await openKnowledgeBase({ corpusDir: dir, indexPath: join(blocker, "index.json") });
+    expect(r.status).toBe("built");
+    expect(r.saveError).toBeTruthy();
+    expect(r.kb.chunks.length).toBeGreaterThan(0);
+  });
+});

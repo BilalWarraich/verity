@@ -85,6 +85,8 @@ export interface OpenResult {
   /** "loaded": snapshot was current. "built": corpus or embedder changed, index rebuilt. */
   status: "loaded" | "built";
   snapshot: IndexSnapshot;
+  /** Set when a rebuilt index couldn't be written (e.g. a read-only filesystem). */
+  saveError?: string;
 }
 
 /**
@@ -109,6 +111,12 @@ export async function openKnowledgeBase(params: {
     return { kb: knowledgeBaseFrom(existing, embedder), status: "loaded", snapshot: existing };
   }
   const snapshot = buildSnapshot(files, embedder);
-  if (params.indexPath && params.save !== false) await saveSnapshot(params.indexPath, snapshot);
-  return { kb: knowledgeBaseFrom(snapshot, embedder), status: "built", snapshot };
+  let saveError: string | undefined;
+  if (params.indexPath && params.save !== false) {
+    // A cache we can't write is not fatal: serve from memory and say why.
+    await saveSnapshot(params.indexPath, snapshot).catch((err: unknown) => {
+      saveError = err instanceof Error ? err.message : String(err);
+    });
+  }
+  return { kb: knowledgeBaseFrom(snapshot, embedder), status: "built", snapshot, saveError };
 }

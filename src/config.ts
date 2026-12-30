@@ -5,6 +5,8 @@ const Env = z.object({
   VERITY_MODEL: z.string().optional(),
   VERITY_EFFORT: z.enum(["low", "medium", "high", "xhigh", "max"]).default("medium"),
   VERITY_CORPUS: z.string().default("corpus"),
+  /** Where the index snapshot lives. Set to "off" to always build in memory. */
+  VERITY_INDEX: z.string().default(".verity/index.json"),
   VERITY_REPLAY: z.enum(["off", "record", "replay", "auto"]).default("off"),
   VERITY_CASSETTES: z.string().default("evals/cassettes"),
   VERITY_ON_UNGROUNDED: z.enum(["flag", "refuse"]).default("flag"),

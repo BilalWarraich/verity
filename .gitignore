@@ -5,3 +5,4 @@ coverage/
 /eval-report.md
 /eval-report.json
 *.log
+.verity/

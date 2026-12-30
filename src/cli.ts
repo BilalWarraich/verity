@@ -8,14 +8,15 @@ import { loadDataset, loadThresholds } from "./eval/dataset.js";
 import { judgeFaithfulness } from "./eval/judge.js";
 import { renderReport } from "./eval/report.js";
 import { runEval } from "./eval/runner.js";
-import { loadCorpus } from "./ingest/loader.js";
+import { openKnowledgeBase } from "./ingest/index-store.js";
 import { createModel } from "./llm/index.js";
-import { KnowledgeBase, type RetrievalMode } from "./retrieval/knowledge-base.js";
+import type { RetrievalMode } from "./retrieval/knowledge-base.js";
 import { buildApp } from "./server/app.js";
 
 const USAGE = `verity <command> [options]
 
 Commands:
+  ingest                              Build the index snapshot for $VERITY_CORPUS
   ask "<question>" [--trace]          Answer one question from the corpus
   search "<query>" [--mode hybrid]    Show raw retrieval results (bm25 | vector | hybrid)
   eval [--dataset f] [--thresholds f] [--out f] [--json f] [--concurrency n] [--judge]
@@ -23,7 +24,7 @@ Commands:
   serve                               Start the HTTP API on $PORT
 
 Environment: VERITY_PROVIDER (offline | anthropic), VERITY_MODEL, VERITY_EFFORT,
-VERITY_CORPUS, VERITY_REPLAY (off | record | replay | auto), VERITY_CASSETTES.`;
+VERITY_CORPUS, VERITY_INDEX, VERITY_REPLAY (off | record | replay | auto), VERITY_CASSETTES.`;
 
 async function main() {
   const { positionals, values } = parseArgs({
@@ -47,10 +48,23 @@ async function main() {
   }
 
   const config = loadConfig();
-  const kb = new KnowledgeBase(await loadCorpus(config.VERITY_CORPUS));
+  const opened = await openKnowledgeBase({
+    corpusDir: config.VERITY_CORPUS,
+    indexPath: config.VERITY_INDEX === "off" ? undefined : config.VERITY_INDEX,
+  });
+  const { kb } = opened;
+  if (opened.saveError) console.error(`warning: could not save index: ${opened.saveError}`);
   const agentOptions = { onUngrounded: config.VERITY_ON_UNGROUNDED };
 
   switch (command) {
+    case "ingest": {
+      const docs = opened.snapshot.docs;
+      console.log(
+        `${opened.status === "loaded" ? "Index is current" : "Built index"}: ` +
+          `${docs.length} documents, ${kb.chunks.length} chunks -> ${config.VERITY_INDEX}`,
+      );
+      return;
+    }
     case "search": {
       for (const hit of kb.search(rest.join(" "), 5, values.mode as RetrievalMode)) {
         console.log(

@@ -15,6 +15,8 @@ COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY corpus ./corpus
 COPY evals ./evals
+# Ship a prebuilt index; a mounted corpus that differs is re-indexed at startup.
+RUN node dist/cli.js ingest
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s CMD wget -qO- http://127.0.0.1:3000/healthz || exit 1
