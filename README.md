@@ -54,7 +54,9 @@ flowchart LR
 **Ingest.** `src/ingest/chunker.ts` splits Markdown by headings, so every chunk lives in
 one section and carries its heading trail (`Redis Runbook > Failover`). Long sections are
 packed paragraph by paragraph; code fences are never split or mistaken for headings.
-Chunk ids (`redis.md#3`) are what the model cites.
+Chunk ids (`redis.md#3`) are what the model cites. `verity ingest` saves chunks and embeddings
+to a snapshot keyed by a hash of the corpus and the embedder settings; every command reloads
+it when nothing changed and rebuilds it when something did.
 
 **Retrieval.** BM25 over an inverted index plus cosine search over embeddings, fused with
 Reciprocal Rank Fusion. RRF combines rankings rather than scores, so there is no need to
@@ -162,7 +164,8 @@ Requires Node 22+.
 
 ```bash
 npm install
-npm test                    # 57 tests, no network
+npm test                    # unit and end-to-end tests, no network
+npx tsx src/cli.ts ingest   # build the index snapshot (.verity/index.json)
 npm run eval                # full eval suite + regression gate
 npx tsx src/cli.ts ask "How do I drain a node under memory pressure?" --trace
 npx tsx src/cli.ts search "replication lag" --mode bm25
@@ -215,6 +218,7 @@ eval against Claude using an `ANTHROPIC_API_KEY` secret.
 | `VERITY_MODEL`         | `claude-opus-5-6` | Claude model id              |
 | `VERITY_EFFORT`        | `medium`          | `low` to `max`               |
 | `VERITY_CORPUS`        | `corpus`          | folder of Markdown files     |
+| `VERITY_INDEX`         | `.verity/index.json` | snapshot path, or `off` to keep the index in memory only |
 | `VERITY_REPLAY`        | `off`             | `record`, `replay` or `auto` |
 | `VERITY_ON_UNGROUNDED` | `flag`            | `flag` or `refuse`           |
 
@@ -248,8 +252,9 @@ unknown blocks travel as `opaque`.
 
 - The corpus is 11 short, fictional runbooks. Numbers on a real corpus will be lower,
   and the thresholds would need re-baselining.
-- Indexes live in memory and are rebuilt at startup. Fine for thousands of chunks; a real
-  deployment would persist embeddings (pgvector was the plan) and index incrementally.
+- Search runs over in-memory indexes. Chunks and embeddings are cached in a JSON snapshot
+  (`.verity/index.json`), but any corpus change rebuilds all of it, and brute-force cosine
+  search suits thousands of chunks, not millions.
 - The hashing embedder is not semantic. "fail over the cache by hand" doesn't find
   "SENTINEL failover" well, which the paraphrase cases show.
 - The stemmer is a dozen suffix rules, not Porter.
