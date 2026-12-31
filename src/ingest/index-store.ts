@@ -5,6 +5,7 @@ import { type Embedder, HashingEmbedder } from "../retrieval/embeddings.js";
 import { KnowledgeBase } from "../retrieval/knowledge-base.js";
 import type { Chunk } from "../retrieval/types.js";
 import { embeddingText } from "../retrieval/vector.js";
+import type { VectorStore } from "../retrieval/vector-store.js";
 import { chunkMarkdown } from "./chunker.js";
 import { type CorpusFile, readCorpusFiles } from "./loader.js";
 
@@ -110,12 +111,20 @@ export async function saveSnapshot(path: string, snap: IndexSnapshot): Promise<v
   await rename(tmp, path);
 }
 
-export const knowledgeBaseFrom = (snap: IndexSnapshot, embedder: Embedder) =>
-  new KnowledgeBase(
+export async function knowledgeBaseFrom(
+  snap: IndexSnapshot,
+  embedder: Embedder,
+  vectorStore?: VectorStore,
+): Promise<KnowledgeBase> {
+  const kb = new KnowledgeBase(
     snap.docs.flatMap((d) => d.chunks),
     embedder,
     snap.docs.flatMap((d) => d.vectors),
+    vectorStore,
   );
+  await kb.ready();
+  return kb;
+}
 
 export interface OpenResult {
   kb: KnowledgeBase;
@@ -139,6 +148,8 @@ export async function openKnowledgeBase(params: {
   corpusDir: string;
   indexPath?: string;
   embedder?: Embedder;
+  /** Where embeddings are stored and searched. Defaults to in memory. */
+  vectorStore?: VectorStore;
   save?: boolean;
 }): Promise<OpenResult> {
   const embedder = params.embedder ?? new HashingEmbedder();
@@ -154,7 +165,7 @@ export async function openKnowledgeBase(params: {
 
   if (previous && previous.corpusHash === corpusHash(files)) {
     return {
-      kb: knowledgeBaseFrom(previous, embedder),
+      kb: await knowledgeBaseFrom(previous, embedder, params.vectorStore),
       status: "loaded",
       stats: { reused: previous.docs.length, changed: 0, added: 0, removed: 0 },
       snapshot: previous,
@@ -170,7 +181,7 @@ export async function openKnowledgeBase(params: {
     });
   }
   return {
-    kb: knowledgeBaseFrom(snapshot, embedder),
+    kb: await knowledgeBaseFrom(snapshot, embedder, params.vectorStore),
     status: previous ? "updated" : "built",
     stats,
     snapshot,

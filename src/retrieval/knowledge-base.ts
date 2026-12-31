@@ -4,6 +4,7 @@ import { HybridRetriever } from "./hybrid.js";
 import { Reranker } from "./rerank.js";
 import type { Chunk, Retriever, ScoredChunk } from "./types.js";
 import { VectorIndex } from "./vector.js";
+import type { VectorStore } from "./vector-store.js";
 
 export type RetrievalMode = "bm25" | "vector" | "hybrid" | "rerank";
 export const RETRIEVAL_MODES: RetrievalMode[] = ["bm25", "vector", "hybrid", "rerank"];
@@ -18,9 +19,10 @@ export class KnowledgeBase {
     readonly chunks: Chunk[],
     readonly embedder: Embedder = new HashingEmbedder(),
     vectors?: number[][],
+    vectorStore?: VectorStore,
   ) {
     const bm25 = new Bm25Index(chunks);
-    const vector = new VectorIndex(chunks, embedder, vectors);
+    const vector = new VectorIndex(chunks, embedder, vectors, vectorStore);
     this.vectorIndex = vector;
     const hybrid = new HybridRetriever([bm25, vector]);
     this.retrievers = { bm25, vector, hybrid, rerank: new Reranker(hybrid) };
@@ -29,6 +31,15 @@ export class KnowledgeBase {
 
   search(query: string, k: number, mode: RetrievalMode = "hybrid"): Promise<ScoredChunk[]> {
     return this.retrievers[mode].search(query, k);
+  }
+
+  /** Resolves once the vector store holds every chunk. Rejects if syncing it failed. */
+  ready(): Promise<void> {
+    return this.vectorIndex.ready;
+  }
+
+  get vectorStore(): VectorStore {
+    return this.vectorIndex.store;
   }
 
   /** Chunk embeddings, in the same order as `chunks`. */
