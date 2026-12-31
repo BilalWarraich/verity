@@ -70,6 +70,12 @@ in the section heading, how tightly the terms cluster in the text, and whether q
 pairs appear side by side. The agent uses this reranked search by default
 (`VERITY_RETRIEVAL`).
 
+**Vector storage.** Embeddings sit behind a small `VectorStore` interface
+(`sync`, `search`, `count`). The default keeps them in memory; `PgVectorStore` keeps them
+in Postgres with pgvector, searched by cosine distance through an HNSW index. Its `sync`
+stores a hash per row, so re-indexing writes only rows that changed, in one transaction.
+The same eval runs on both in CI and gives the same numbers.
+
 **Agent loop** (`src/agent/loop.ts`). A hand-written tool-calling loop over a
 provider-neutral `ChatModel` interface:
 
@@ -209,6 +215,8 @@ the step-by-step trace.
 
 ```bash
 docker compose up --build
+# with vectors in Postgres + pgvector:
+VERITY_VECTOR_STORE=pgvector docker compose --profile pgvector up --build
 ```
 
 Mount your own Markdown over `/app/corpus` to point it at real runbooks.
@@ -235,6 +243,7 @@ eval against Claude using an `ANTHROPIC_API_KEY` secret.
 | `VERITY_CORPUS`        | `corpus`          | folder of Markdown files     |
 | `VERITY_INDEX`         | `.verity/index.json` | snapshot path, or `off` to keep the index in memory only |
 | `VERITY_RETRIEVAL`     | `rerank`          | retriever for `search_docs`: `bm25`, `vector`, `hybrid` or `rerank` |
+| `VERITY_VECTOR_STORE`  | `memory`          | `memory` or `pgvector` (needs `DATABASE_URL`) |
 | `VERITY_REPLAY`        | `off`             | `record`, `replay` or `auto` |
 | `VERITY_ON_UNGROUNDED` | `flag`            | `flag` or `refuse`           |
 
@@ -268,9 +277,11 @@ unknown blocks travel as `opaque`.
 
 - The corpus is 11 short, fictional runbooks. Numbers on a real corpus will be lower,
   and the thresholds would need re-baselining.
-- Search runs over in-memory indexes rebuilt from the snapshot on startup. The snapshot
-  is one JSON file rewritten on every change, and brute-force cosine search suits
-  thousands of chunks, not millions.
+- BM25 always runs in memory, rebuilt from the snapshot on startup, and the snapshot is
+  one JSON file rewritten on every change. Vectors can move to pgvector, but a pgvector
+  sync still compares every row on startup, which suits thousands of chunks, not millions.
+- HNSW search in pgvector is approximate. On this corpus it returns the same results as
+  exact search; on a large one it would need its `ef_search` tuned against the eval.
 - The hashing embedder is not semantic. "fail over the cache by hand" doesn't find
   "SENTINEL failover" well, which the paraphrase cases show.
 - The stemmer is a dozen suffix rules, not Porter.
@@ -285,7 +296,8 @@ unknown blocks travel as `opaque`.
 src/
   agent/       loop, tools (Zod), system prompt
   grounding/   citation verifier and correction prompt
-  retrieval/   tokenizer, BM25, hashing embedder, vector index, RRF, reranker, knowledge base
+  retrieval/   tokenizer, BM25, hashing embedder, vector index and stores (memory, pgvector),
+               RRF, reranker, knowledge base
   ingest/      Markdown chunker and corpus loader
   llm/         Anthropic, offline, replay and scripted models
   eval/        dataset, metrics, runner, report, LLM judge

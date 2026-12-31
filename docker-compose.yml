@@ -8,6 +8,24 @@ services:
       VERITY_PROVIDER: ${VERITY_PROVIDER:-offline}
       VERITY_MODEL: ${VERITY_MODEL:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # memory (default) or pgvector; pgvector uses the postgres service below.
+      VERITY_VECTOR_STORE: ${VERITY_VECTOR_STORE:-memory}
+      DATABASE_URL: postgresql://verity:verity@postgres:5432/verity
     volumes:
       # Point Verity at your own runbooks by mounting them over the sample corpus.
       - ./corpus:/app/corpus:ro
+
+  # Started only with: docker compose --profile pgvector up
+  postgres:
+    image: pgvector/pgvector:pg16
+    profiles: ["pgvector"]
+    environment:
+      POSTGRES_USER: verity
+      POSTGRES_PASSWORD: verity
+      POSTGRES_DB: verity
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U verity"]
+      interval: 2s
+      retries: 15

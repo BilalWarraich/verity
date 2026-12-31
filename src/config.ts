@@ -7,6 +7,9 @@ const Env = z.object({
   VERITY_CORPUS: z.string().default("corpus"),
   /** Where the index snapshot lives. Set to "off" to always build in memory. */
   VERITY_INDEX: z.string().default(".verity/index.json"),
+  /** Where embeddings are stored and searched: in process, or Postgres with pgvector. */
+  VERITY_VECTOR_STORE: z.enum(["memory", "pgvector"]).default("memory"),
+  DATABASE_URL: z.string().optional(),
   VERITY_RETRIEVAL: z.enum(["bm25", "vector", "hybrid", "rerank"]).default("rerank"),
   VERITY_REPLAY: z.enum(["off", "record", "replay", "auto"]).default("off"),
   VERITY_CASSETTES: z.string().default("evals/cassettes"),
@@ -18,5 +21,9 @@ const Env = z.object({
 export type Config = z.infer<typeof Env>;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  return Env.parse(env);
+  const config = Env.parse(env);
+  if (config.VERITY_VECTOR_STORE === "pgvector" && !config.DATABASE_URL) {
+    throw new Error("VERITY_VECTOR_STORE=pgvector needs DATABASE_URL");
+  }
+  return config;
 }

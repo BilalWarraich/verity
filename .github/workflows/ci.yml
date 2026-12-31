@@ -51,6 +51,37 @@ jobs:
           name: eval-report
           path: eval-report.*
 
+  pgvector:
+    # The Postgres vector store: its own tests plus the full eval with vectors in pgvector.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: verity
+          POSTGRES_PASSWORD: verity
+          POSTGRES_DB: verity
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U verity"
+          --health-interval 2s
+          --health-retries 15
+    env:
+      VERITY_TEST_DATABASE_URL: postgresql://verity:verity@localhost:5432/verity
+      DATABASE_URL: postgresql://verity:verity@localhost:5432/verity
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Vector store tests against pgvector
+        run: npx vitest run test/pgvector.test.ts test/vector-store.test.ts
+      - name: Eval with vectors in pgvector
+        run: VERITY_VECTOR_STORE=pgvector npx tsx src/cli.ts eval --out eval-report-pgvector.md
+
   docker:
     runs-on: ubuntu-latest
     steps:
