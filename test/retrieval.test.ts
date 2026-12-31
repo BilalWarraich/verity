@@ -15,14 +15,14 @@ const chunk = (id: string, text = id): Chunk => ({
 });
 
 describe("BM25", () => {
-  it("ranks the passage containing the query terms first", () => {
+  it("ranks the passage containing the query terms first", async () => {
     const kb = fixtureKb();
-    expect(kb.search("eviction policy", 1, "bm25")[0]?.chunk.id).toBe("redis.md#2");
-    expect(kb.search("roll back a service", 1, "bm25")[0]?.chunk.id).toBe("deploys.md#0");
+    expect((await kb.search("eviction policy", 1, "bm25"))[0]?.chunk.id).toBe("redis.md#2");
+    expect((await kb.search("roll back a service", 1, "bm25"))[0]?.chunk.id).toBe("deploys.md#0");
   });
 
-  it("returns nothing for terms that are not in the corpus", () => {
-    expect(new Bm25Index([chunk("a", "alpha beta")]).search("kafka", 5)).toEqual([]);
+  it("returns nothing for terms that are not in the corpus", async () => {
+    expect(await new Bm25Index([chunk("a", "alpha beta")]).search("kafka", 5)).toEqual([]);
   });
 });
 
@@ -49,34 +49,29 @@ describe("HashingEmbedder", () => {
 
 describe("HybridRetriever (RRF)", () => {
   const fixed = (ids: string[]): Retriever => ({
-    search: (_q, k) => ids.slice(0, k).map((id, i) => ({ chunk: chunk(id), score: 10 - i })),
+    search: async (_q, k) => ids.slice(0, k).map((id, i) => ({ chunk: chunk(id), score: 10 - i })),
   });
 
-  it("rewards documents ranked well by both retrievers", () => {
+  it("rewards documents ranked well by both retrievers", async () => {
     const hybrid = new HybridRetriever([fixed(["a", "b", "c"]), fixed(["b", "c", "a"])]);
     // b: 1/62 + 1/61, a: 1/61 + 1/63, c: 1/63 + 1/62
-    expect(hybrid.search("q", 3).map((h) => h.chunk.id)).toEqual(["b", "a", "c"]);
+    expect((await hybrid.search("q", 3)).map((h) => h.chunk.id)).toEqual(["b", "a", "c"]);
   });
 
-  it("includes documents that only one retriever found", () => {
+  it("includes documents that only one retriever found", async () => {
     const hybrid = new HybridRetriever([fixed(["a"]), fixed(["z"])]);
-    expect(
-      hybrid
-        .search("q", 5)
-        .map((h) => h.chunk.id)
-        .sort(),
-    ).toEqual(["a", "z"]);
+    const ids = (await hybrid.search("q", 5)).map((h) => h.chunk.id);
+    expect(ids.sort()).toEqual(["a", "z"]);
   });
 });
 
 describe("KnowledgeBase with precomputed vectors", () => {
-  it("gives the same results as embedding from scratch", () => {
+  it("gives the same results as embedding from scratch", async () => {
     const fresh = fixtureKb();
     const reused = new KnowledgeBase(fresh.chunks, new HashingEmbedder(), fresh.vectors);
     for (const q of ["eviction policy", "roll back", "sentinel failover"]) {
-      expect(reused.search(q, 3).map((h) => h.chunk.id)).toEqual(
-        fresh.search(q, 3).map((h) => h.chunk.id),
-      );
+      const ids = async (kb: KnowledgeBase) => (await kb.search(q, 3)).map((h) => h.chunk.id);
+      expect(await ids(reused)).toEqual(await ids(fresh));
     }
   });
 

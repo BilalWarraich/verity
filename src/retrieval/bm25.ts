@@ -36,7 +36,7 @@ export class Bm25Index implements Retriever {
     this.avgLength = chunks.length ? total / chunks.length : 0;
   }
 
-  search(query: string, k: number): ScoredChunk[] {
+  async search(query: string, k: number): Promise<ScoredChunk[]> {
     const scores = new Map<number, number>();
     const n = this.chunks.length;
     for (const term of new Set(tokenize(query))) {

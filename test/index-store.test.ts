@@ -40,9 +40,9 @@ describe("openKnowledgeBase", () => {
     const second = await openKnowledgeBase({ corpusDir: dir, indexPath: index });
     expect(second.status).toBe("loaded");
     expect(second.kb.chunks).toEqual(first.kb.chunks);
-    expect(second.kb.search("eviction policy", 2).map((h) => h.chunk.id)).toEqual(
-      first.kb.search("eviction policy", 2).map((h) => h.chunk.id),
-    );
+    const ids = async (r: typeof first) =>
+      (await r.kb.search("eviction policy", 2)).map((h) => h.chunk.id);
+    expect(await ids(second)).toEqual(await ids(first));
   });
 
   it("updates the index when the corpus changes", async () => {
@@ -111,8 +111,8 @@ describe("incremental re-indexing", () => {
     expect(second.stats).toEqual({ reused: 1, changed: 1, added: 1, removed: 0 });
     // The unchanged document is reused as is: same ids, same vectors.
     expect(second.snapshot.docs.find((d) => d.path === "redis.md")).toEqual(redisBefore);
-    expect(second.kb.search("weekends freeze", 1)[0]?.chunk.docPath).toBe("deploys.md");
-    expect(second.kb.search("kafka offsets", 1)[0]?.chunk.docPath).toBe("kafka.md");
+    expect((await second.kb.search("weekends freeze", 1))[0]?.chunk.docPath).toBe("deploys.md");
+    expect((await second.kb.search("kafka offsets", 1))[0]?.chunk.docPath).toBe("kafka.md");
 
     await rm(join(dir, "kafka.md"));
     const third = await openKnowledgeBase({ corpusDir: dir, indexPath: index });

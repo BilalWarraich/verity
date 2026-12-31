@@ -13,6 +13,7 @@ export interface ScoredChunk {
   score: number;
 }
 
+/** Async so a retriever can be backed by a database or a remote index. */
 export interface Retriever {
-  search(query: string, k: number): ScoredChunk[];
+  search(query: string, k: number): Promise<ScoredChunk[]>;
 }

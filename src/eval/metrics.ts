@@ -182,33 +182,36 @@ export interface AblationRow {
 }
 
 /** Retrieval only, no model: how each retriever ranks the expected documents. */
-export function retrievalAblation(kb: KnowledgeBase, cases: EvalCase[], k = 4): AblationRow[] {
+export async function retrievalAblation(
+  kb: KnowledgeBase,
+  cases: EvalCase[],
+  k = 4,
+): Promise<AblationRow[]> {
   const answerable = cases.filter((c) => c.answerable);
-  return RETRIEVAL_MODES.map((mode) => {
-    const scores = answerable.map((c) => {
-      const hits = kb.search(c.question, k, mode);
-      return {
-        ...retrievalScores(
-          c.expected_docs,
-          hits.map((h) => h.chunk.id),
-        ),
-        evidence: evidenceRecall(
-          c.must_include,
-          hits.map((h) => h.chunk.text),
-        ),
-        evidenceMrr: evidenceMrr(
-          c.must_include,
-          hits.map((h) => h.chunk.text),
-        ),
-      };
-    });
-    return {
+  const rows: AblationRow[] = [];
+  for (const mode of RETRIEVAL_MODES) {
+    const scores = await Promise.all(
+      answerable.map(async (c) => {
+        const hits = await kb.search(c.question, k, mode);
+        const texts = hits.map((h) => h.chunk.text);
+        return {
+          ...retrievalScores(
+            c.expected_docs,
+            hits.map((h) => h.chunk.id),
+          ),
+          evidence: evidenceRecall(c.must_include, texts),
+          evidenceMrr: evidenceMrr(c.must_include, texts),
+        };
+      }),
+    );
+    rows.push({
       mode,
       k,
       recall: mean(scores.map((s) => s.recall)),
       mrr: mean(scores.map((s) => s.mrr)),
       evidenceRecall: mean(scores.map((s) => s.evidence)),
       evidenceMrr: mean(scores.map((s) => s.evidenceMrr)),
-    };
-  });
+    });
+  }
+  return rows;
 }

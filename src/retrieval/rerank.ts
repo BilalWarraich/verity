@@ -77,11 +77,11 @@ export class Reranker implements Retriever {
     private readonly options: { candidates?: number; weights?: Partial<RerankWeights> } = {},
   ) {}
 
-  search(query: string, k: number): ScoredChunk[] {
+  async search(query: string, k: number): Promise<ScoredChunk[]> {
     const n = Math.max(k, this.options.candidates ?? 20);
     const w = { ...DEFAULT_WEIGHTS, ...this.options.weights };
     const terms = [...new Set(tokenize(query))];
-    const candidates = this.inner.search(query, n);
+    const candidates = await this.inner.search(query, n);
     return candidates
       .map((hit, rank) => {
         const base = 1 - rank / candidates.length;

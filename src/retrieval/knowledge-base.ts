@@ -27,7 +27,7 @@ export class KnowledgeBase {
     this.byId = new Map(chunks.map((c) => [c.id, c]));
   }
 
-  search(query: string, k: number, mode: RetrievalMode = "hybrid"): ScoredChunk[] {
+  search(query: string, k: number, mode: RetrievalMode = "hybrid"): Promise<ScoredChunk[]> {
     return this.retrievers[mode].search(query, k);
   }
 

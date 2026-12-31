@@ -76,7 +76,7 @@ async function main() {
       return;
     }
     case "search": {
-      for (const hit of kb.search(rest.join(" "), 5, values.mode as RetrievalMode)) {
+      for (const hit of await kb.search(rest.join(" "), 5, values.mode as RetrievalMode)) {
         console.log(
           `${hit.score.toFixed(4)}  [c:${hit.chunk.id}]  ${hit.chunk.section.join(" > ")}`,
         );

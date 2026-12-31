@@ -40,7 +40,7 @@ export interface Tool<S extends z.ZodType = z.ZodType> {
   name: string;
   description: string;
   schema: S;
-  run(input: z.infer<S>, ctx: ToolContext): string;
+  run(input: z.infer<S>, ctx: ToolContext): string | Promise<string>;
 }
 
 const define = <S extends z.ZodType>(tool: Tool<S>): Tool => tool as unknown as Tool;
@@ -66,8 +66,8 @@ export const searchDocs = define({
       .optional()
       .describe("How many passages to return (default 4)"),
   }),
-  run({ query, k }, ctx) {
-    const hits = ctx.kb.search(query, k ?? ctx.defaultK, ctx.retrieval);
+  async run({ query, k }, ctx) {
+    const hits = await ctx.kb.search(query, k ?? ctx.defaultK, ctx.retrieval);
     if (hits.length === 0) return "No passages matched. Try different terms.";
     for (const h of hits) ctx.evidence.record(h.chunk);
     return hits.map((h) => formatChunk(h.chunk, h.score)).join("\n\n---\n\n");

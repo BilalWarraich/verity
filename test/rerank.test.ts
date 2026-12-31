@@ -48,47 +48,47 @@ describe("rerank features", () => {
 
 describe("Reranker", () => {
   const fixed = (chunks: Chunk[]): Retriever => ({
-    search: (_q, k) => chunks.slice(0, k).map((c, i) => ({ chunk: c, score: 10 - i })),
+    search: async (_q, k) => chunks.slice(0, k).map((c, i) => ({ chunk: c, score: 10 - i })),
   });
 
-  it("lifts a lower-ranked candidate that matches the query much better", () => {
+  it("lifts a lower-ranked candidate that matches the query much better", async () => {
     const vague = chunk("vague", "Lag can happen. Replication is configured elsewhere.");
     const exact = chunk("exact", "The replication lag alert fires at 30 seconds.", [
       "Replication lag",
     ]);
     const reranker = new Reranker(fixed([vague, exact]));
-    expect(reranker.search("replication lag alert", 2).map((h) => h.chunk.id)).toEqual([
+    expect((await reranker.search("replication lag alert", 2)).map((h) => h.chunk.id)).toEqual([
       "exact",
       "vague",
     ]);
   });
 
-  it("keeps the first-stage order when the features tie", () => {
+  it("keeps the first-stage order when the features tie", async () => {
     const a = chunk("a", "alpha");
     const b = chunk("b", "beta");
-    expect(new Reranker(fixed([a, b])).search("gamma", 2).map((h) => h.chunk.id)).toEqual([
+    expect((await new Reranker(fixed([a, b])).search("gamma", 2)).map((h) => h.chunk.id)).toEqual([
       "a",
       "b",
     ]);
   });
 
-  it("returns at most k results from a wider candidate pool", () => {
+  it("returns at most k results from a wider candidate pool", async () => {
     const pool = Array.from({ length: 30 }, (_, i) => chunk(`c${i}`, "text"));
-    expect(new Reranker(fixed(pool), { candidates: 25 }).search("q", 3)).toHaveLength(3);
+    expect(await new Reranker(fixed(pool), { candidates: 25 }).search("q", 3)).toHaveLength(3);
   });
 });
 
 describe("search_docs retrieval mode", () => {
-  it("searches with the retriever the agent was configured with", () => {
+  it("searches with the retriever the agent was configured with", async () => {
     const kb = fixtureKb();
-    const run = (retrieval: RetrievalMode) =>
-      searchDocs.run(
+    const run = async (retrieval: RetrievalMode) =>
+      await searchDocs.run(
         { query: "eviction policy" },
         { kb, evidence: new EvidenceLog(), defaultK: 1, retrieval },
       );
     const score = (out: string) => Number(/\(score ([\d.]+)\)/.exec(out)?.[1]);
-    expect(score(run("bm25"))).toBeGreaterThan(1); // raw BM25 score
-    expect(score(run("hybrid"))).toBeLessThan(0.1); // RRF score
-    expect(run("rerank")).toContain("[c:redis.md#2]");
+    expect(score(await run("bm25"))).toBeGreaterThan(1); // raw BM25 score
+    expect(score(await run("hybrid"))).toBeLessThan(0.1); // RRF score
+    expect(await run("rerank")).toContain("[c:redis.md#2]");
   });
 });

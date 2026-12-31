@@ -20,7 +20,7 @@ export class VectorIndex implements Retriever {
     this.vectors = vectors ?? embedder.embed(chunks.map(embeddingText));
   }
 
-  search(query: string, k: number): ScoredChunk[] {
+  async search(query: string, k: number): Promise<ScoredChunk[]> {
     const [q] = this.embedder.embed([query]);
     if (!q) return [];
     return this.vectors

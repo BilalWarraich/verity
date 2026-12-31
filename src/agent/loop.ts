@@ -194,7 +194,7 @@ export async function runAgent(params: RunAgentParams): Promise<AgentResult> {
       for (const call of calls) {
         emit({ type: "tool_call", step, id: call.id, name: call.name, input: call.input });
         const t1 = Date.now();
-        const result = executeTool(call, byName, ctx, toolCalls < opts.maxToolCalls);
+        const result = await executeTool(call, byName, ctx, toolCalls < opts.maxToolCalls);
         toolCalls++;
         results.push(result);
         emit({
@@ -253,12 +253,12 @@ export async function runAgent(params: RunAgentParams): Promise<AgentResult> {
   return finish(lastAnswer, "ungrounded", lastVerification, steps);
 }
 
-function executeTool(
+async function executeTool(
   call: ToolUseBlock,
   byName: Map<string, Tool>,
   ctx: ToolContext,
   withinBudget: boolean,
-): ToolResultBlock {
+): Promise<ToolResultBlock> {
   const fail = (content: string): ToolResultBlock => ({
     type: "tool_result",
     toolUseId: call.id,
@@ -276,7 +276,7 @@ function executeTool(
     return fail(`Invalid input for ${call.name}: ${issues.join("; ")}`);
   }
   try {
-    return { type: "tool_result", toolUseId: call.id, content: tool.run(parsed.data, ctx) };
+    return { type: "tool_result", toolUseId: call.id, content: await tool.run(parsed.data, ctx) };
   } catch (err) {
     return fail(err instanceof Error ? err.message : String(err));
   }

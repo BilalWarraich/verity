@@ -51,7 +51,7 @@ export async function runEval(params: RunEvalParams): Promise<EvalRun> {
     model: params.model.name,
     startedAt,
     summary,
-    ablation: retrievalAblation(params.kb, params.cases),
+    ablation: await retrievalAblation(params.kb, params.cases),
     results,
     regressions: params.thresholds ? checkThresholds(summary, params.thresholds) : [],
   };
