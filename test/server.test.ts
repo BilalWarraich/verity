@@ -56,3 +56,32 @@ describe("HTTP API", () => {
     ]);
   });
 });
+
+describe("HTTP API sessions", () => {
+  const post = (a: ReturnType<typeof app>, payload: object) =>
+    a.inject({ method: "POST", url: "/v1/ask", payload });
+
+  it("rewrites a follow-up using the same session's previous question", async () => {
+    const a = app();
+    await post(a, { question: "How does the Redis cache fail over?", sessionId: "s1" });
+    const res = await post(a, { question: "What about the eviction policy?", sessionId: "s1" });
+    const body = res.json();
+    expect(body.sessionId).toBe("s1");
+    expect(body.standaloneQuestion).toMatch(/regarding/);
+    expect(body.answer).toContain("volatile-lru");
+  });
+
+  it("keeps sessions apart and treats a missing sessionId as a one-off", async () => {
+    const a = app();
+    await post(a, { question: "How does the Redis cache fail over?", sessionId: "s1" });
+    const other = await post(a, { question: "What about the eviction policy?", sessionId: "s2" });
+    expect(other.json().standaloneQuestion).toBe("What about the eviction policy?");
+    const oneOff = await post(a, { question: "What about the eviction policy?" });
+    expect(oneOff.json().sessionId).toBeUndefined();
+  });
+
+  it("rejects malformed session ids", async () => {
+    const res = await post(app(), { question: "What is the eviction policy?", sessionId: "a b/c" });
+    expect(res.statusCode).toBe(400);
+  });
+});

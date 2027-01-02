@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
+import { ConversationStore } from "../agent/conversation.js";
 import { type AgentOptions, runAgent, type TraceEvent } from "../agent/loop.js";
 import type { ChatModel } from "../core/types.js";
 import type { KnowledgeBase } from "../retrieval/knowledge-base.js";
@@ -7,17 +8,46 @@ import type { KnowledgeBase } from "../retrieval/knowledge-base.js";
 const AskBody = z.object({
   question: z.string().trim().min(3).max(2000),
   trace: z.boolean().optional(),
+  /** Client-chosen id that ties follow-up questions to earlier ones. Omit for a one-off question. */
+  sessionId: z
+    .string()
+    .regex(/^[\w.-]{1,100}$/, "letters, digits, '.', '_' or '-', up to 100 characters")
+    .optional(),
 });
+type AskBody = z.infer<typeof AskBody>;
 
 export interface AppDeps {
   kb: KnowledgeBase;
   model: ChatModel;
   agentOptions?: Partial<AgentOptions>;
+  conversations?: ConversationStore;
   logger?: boolean;
 }
 
 export function buildApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({ logger: deps.logger ?? false });
+  const conversations = deps.conversations ?? new ConversationStore();
+
+  /** Run one question, with the session's earlier turns when it has a sessionId. */
+  const ask = async (body: AskBody, onEvent?: (e: TraceEvent) => void) => {
+    const history = body.sessionId ? conversations.history(body.sessionId) : [];
+    const result = await runAgent({
+      question: body.question,
+      history,
+      model: deps.model,
+      kb: deps.kb,
+      options: deps.agentOptions,
+      onEvent,
+    });
+    if (body.sessionId) {
+      conversations.append(body.sessionId, {
+        question: body.question,
+        standalone: result.standaloneQuestion,
+        answer: result.answer,
+      });
+    }
+    return { ...result, sessionId: body.sessionId };
+  };
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
     app.log.error(err);
@@ -46,12 +76,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.post("/v1/ask", async (req, reply) => {
     const body = AskBody.safeParse(req.body);
     if (!body.success) return reply.status(400).send({ error: body.error.issues });
-    const result = await runAgent({
-      question: body.data.question,
-      model: deps.model,
-      kb: deps.kb,
-      options: deps.agentOptions,
-    });
+    const result = await ask(body.data);
     const { trace, ...rest } = result;
     return body.data.trace ? result : rest;
   });
@@ -70,13 +95,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const send = (event: string, data: unknown) =>
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     try {
-      const { trace: _trace, ...result } = await runAgent({
-        question: body.data.question,
-        model: deps.model,
-        kb: deps.kb,
-        options: deps.agentOptions,
-        onEvent: (e: TraceEvent) => send(e.type, e),
-      });
+      const { trace: _trace, ...result } = await ask(body.data, (e) => send(e.type, e));
       send("result", result);
     } catch (err) {
       app.log.error(err);
