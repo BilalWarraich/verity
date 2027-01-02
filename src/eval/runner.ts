@@ -1,3 +1,4 @@
+import type { Turn } from "../agent/conversation.js";
 import { type AgentOptions, runAgent } from "../agent/loop.js";
 import type { ChatModel } from "../core/types.js";
 import type { KnowledgeBase } from "../retrieval/knowledge-base.js";
@@ -36,8 +37,21 @@ export async function runEval(params: RunEvalParams): Promise<EvalRun> {
   const queue = params.cases.map((c, i) => ({ c, i }));
   const workers = Array.from({ length: Math.max(1, params.concurrency ?? 1) }, async () => {
     for (let item = queue.shift(); item; item = queue.shift()) {
+      // Play the earlier questions for real, so the follow-up sees genuine answers.
+      const history: Turn[] = [];
+      for (const question of item.c.history) {
+        const prev = await runAgent({
+          question,
+          history,
+          model: params.model,
+          kb: params.kb,
+          options: params.agentOptions,
+        });
+        history.push({ question, standalone: prev.standaloneQuestion, answer: prev.answer });
+      }
       const r = await runAgent({
         question: item.c.question,
+        history,
         model: params.model,
         kb: params.kb,
         options: params.agentOptions,

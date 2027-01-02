@@ -9,6 +9,8 @@ export const EvalCase = z.object({
   /** Strings the answer must contain (case-insensitive). */
   must_include: z.array(z.string()),
   answerable: z.boolean(),
+  /** Earlier questions in the same conversation; the case question is a follow-up to the last. */
+  history: z.array(z.string()).default([]),
 });
 export type EvalCase = z.infer<typeof EvalCase>;
 

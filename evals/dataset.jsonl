@@ -38,3 +38,7 @@
 {"id":"para-failover-split","question":"How do I fail over the session cache by hand?","expected_docs":["redis.md"],"must_include":["SENTINEL failover"],"answerable":true}
 {"id":"para-rollingback","question":"Steps for rollingback a bad release in argo?","expected_docs":["deploys.md"],"must_include":["argocd app rollback"],"answerable":true}
 {"id":"para-certs-renewal","question":"cert renewal keeps failing, what's the usual culprit?","expected_docs":["certificates.md"],"must_include":["DNS-01"],"answerable":true}
+{"id":"follow-staging","history":["Can I deploy on Friday afternoon?"],"question":"What about staging?","expected_docs":["staging.md"],"must_include":["any time"],"answerable":true}
+{"id":"follow-analytics-lag","history":["When does the Postgres replication lag alert fire?"],"question":"And for the analytics warehouse?","expected_docs":["analytics-postgres.md"],"must_include":["15 minutes"],"answerable":true}
+{"id":"follow-redis-primary","history":["How do I force a Redis failover?"],"question":"How do I check which node is the primary after that?","expected_docs":["redis.md"],"must_include":["get-master-addr-by-name"],"answerable":true}
+{"id":"follow-slo-budget","history":["What is the payments API SLO?"],"question":"What happens when more than half of the error budget is spent?","expected_docs":["payments-api.md"],"must_include":["frozen"],"answerable":true}

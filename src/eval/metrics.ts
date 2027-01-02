@@ -1,3 +1,4 @@
+import { rewriteFollowUp, type Turn } from "../agent/conversation.js";
 import type { AgentResult } from "../agent/loop.js";
 import {
   type KnowledgeBase,
@@ -182,6 +183,15 @@ export interface AblationRow {
 }
 
 /** Retrieval only, no model: how each retriever ranks the expected documents. */
+/** A case's question as the agent would search it: follow-ups rewritten with their history. */
+export function standaloneQuery(c: EvalCase): string {
+  const turns: Turn[] = [];
+  for (const question of c.history) {
+    turns.push({ question, standalone: rewriteFollowUp(question, turns), answer: "" });
+  }
+  return rewriteFollowUp(c.question, turns);
+}
+
 export async function retrievalAblation(
   kb: KnowledgeBase,
   cases: EvalCase[],
@@ -192,7 +202,7 @@ export async function retrievalAblation(
   for (const mode of RETRIEVAL_MODES) {
     const scores = await Promise.all(
       answerable.map(async (c) => {
-        const hits = await kb.search(c.question, k, mode);
+        const hits = await kb.search(standaloneQuery(c), k, mode);
         const texts = hits.map((h) => h.chunk.text);
         return {
           ...retrievalScores(

@@ -104,6 +104,14 @@ supported. A failing answer gets one corrective turn listing each bad sentence a
 If it still fails, the API either returns it flagged (`stoppedBecause: "ungrounded"`) or
 replaces it with a refusal, depending on `VERITY_ON_UNGROUNDED`.
 
+**Follow-up questions** (`src/agent/conversation.ts`). Pass a `sessionId` to `/v1/ask`
+and the last 5 turns of that session are kept in memory (30-minute idle timeout, oldest
+sessions dropped past 1,000). A follow-up such as "What about staging?" is rewritten into
+a standalone query with the previous question's content words ("What about staging,
+regarding deploy Friday afternoon?") before retrieval, and earlier turns go to the model
+as plain text. Their evidence does not carry over, so every citation still has to come
+from a passage retrieved for the current question.
+
 **Models** (`src/llm`):
 
 | Model            | Used for                                                                                                                                                          |
@@ -115,10 +123,12 @@ replaces it with a refusal, depending on `VERITY_ON_UNGROUNDED`.
 
 ## Evals
 
-`evals/dataset.jsonl` holds 40 questions about the sample corpus: direct lookups,
+`evals/dataset.jsonl` holds 44 questions about the sample corpus: direct lookups,
 paraphrases ("rollingback a bad release in argo"), multi-part questions, questions where
 a look-alike document is the wrong source (the analytics Postgres cluster has different
-thresholds from the production one), and 5 questions the runbooks can't answer.
+thresholds from the production one), 4 follow-ups that only make sense after an earlier
+question (the harness plays the earlier question first), and 5 questions the runbooks
+can't answer.
 
 For each question the harness runs the full agent and scores:
 
@@ -142,20 +152,20 @@ Current results with the offline model ([full report](docs/eval-report.md)):
 
 | Metric                          | Value         |
 | ------------------------------- | ------------- |
-| Doc recall / evidence recall    | 100% / 97.1%  |
-| Citation precision              | 96.0%         |
+| Doc recall / evidence recall    | 100% / 97.4%  |
+| Citation precision              | 95.0%         |
 | Groundedness                    | 100%          |
 | Correct refusals (unanswerable) | 100% (5 of 5) |
-| False refusals (answerable)     | 11.4%         |
-| Keyword recall                  | 74.3%         |
-| Pass rate                       | 77.5%         |
+| False refusals (answerable)     | 10.3%         |
+| Keyword recall                  | 76.9%         |
+| Pass rate                       | 79.5%         |
 
 | Retriever         | Doc recall@4 | Doc MRR | Evidence recall@4 | Evidence MRR |
 | ----------------- | ------------ | ------- | ----------------- | ------------ |
-| BM25              | 100%         | 0.986   | 97.1%             | 0.924        |
-| Vectors (hashing) | 98.6%        | 0.971   | 95.7%             | 0.857        |
-| Hybrid (RRF)      | 100%         | 0.957   | 97.1%             | 0.871        |
-| Hybrid + rerank   | 100%         | 0.967   | 97.1%             | 0.905        |
+| BM25              | 100%         | 0.987   | 97.4%             | 0.932        |
+| Vectors (hashing) | 98.7%        | 0.974   | 96.2%             | 0.872        |
+| Hybrid (RRF)      | 100%         | 0.962   | 97.4%             | 0.885        |
+| Hybrid + rerank   | 100%         | 0.970   | 97.4%             | 0.915        |
 
 Evidence MRR is the reciprocal rank of the first passage that holds the fact, which is
 what decides the passage the answer quotes.
@@ -171,10 +181,14 @@ How I read these:
   lexical too, so fusing it adds little on an 11-document corpus. The ablation exists so
   that switching to a semantic embedding model is a measured decision, not an assumed one.
 - **Reranking helps, but not enough to beat BM25 alone.** It moves the passage with the
-  fact up (evidence MRR 0.871 to 0.905) and end to end it raised citation precision from
-  92.7% to 96.0% with the same pass rate, so it's the default. BM25 alone still ranks the
-  evidence slightly better (0.924), which says the vector side is adding noise on this
-  corpus. The weights are hand-set, not fitted to the eval set.
+  fact up (evidence MRR 0.885 to 0.915) and, when I added it on the original 40 questions,
+  raised citation precision from 92.7% to 96.0% with the same pass rate, so it's the
+  default. BM25 alone still ranks the evidence slightly better (0.932), which says the
+  vector side is adding noise on this corpus. The weights are hand-set, not fitted to the
+  eval set.
+- **Follow-up rewriting earns its place on one case out of four.** Three of the follow-ups
+  name enough on their own ("the analytics warehouse") to pass without any history; "What
+  about staging?" after a question on Friday deploys only works with the rewrite.
 - **Groundedness of 100% says the verifier and the offline model agree**, because the
   offline model quotes passages verbatim. The verifier's own behaviour is covered by unit
   tests with deliberately bad answers (uncited, weak and fabricated citations).
@@ -202,7 +216,8 @@ curl -s localhost:3000/v1/ask -H 'content-type: application/json' \
 
 Returns the answer, `stoppedBecause`, the per-sentence verification, citations mapped to
 document and section, retrieved chunk ids, step and token counts. Add `"trace": true` for
-the step-by-step trace.
+the step-by-step trace, and `"sessionId": "any-id"` to ask follow-ups in the same
+conversation; the response then includes the `standaloneQuestion` that was searched.
 
 | Endpoint              |                                                                                                               |
 | --------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -261,7 +276,7 @@ citing something never retrieved, uncited claims, and citations to an unrelated 
 It can't catch a paraphrase that changes a number, so the judge covers that in evals,
 where latency and cost don't matter.
 
-**Refusal is a first-class answer.** Five of the 40 eval questions are unanswerable, and the eval
+**Refusal is a first-class answer.** Five of the 44 eval questions are unanswerable, and the eval
 scores refusals both ways, with a fixed refusal string the verifier recognises. A runbook assistant
 that invents a Kafka procedure is worse than one that says it doesn't know.
 
@@ -288,7 +303,9 @@ unknown blocks travel as `opaque`.
 - The verifier checks word overlap, not meaning. A sentence can share words with its
   source and still misstate it.
 - No auth, rate limiting or multi-tenant isolation on the API.
-- No conversation memory: each question is independent.
+- Follow-up rewriting is a heuristic: it looks one turn back and carries over content
+  words, so a follow-up that changes topic can pick up words that don't belong. Sessions
+  live in one process's memory, so they don't survive a restart or span replicas.
 
 ## Project layout
 

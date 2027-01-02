@@ -1,6 +1,6 @@
 # Verity eval report
 
-Model: `offline-extractive` · Cases: 40 · Started: 2026-12-30T04:50:39.874Z
+Model: `offline-extractive` · Cases: 44 · Started: 2027-01-02T05:38:31.397Z
 
 **Regression gate: passed**
 
@@ -8,27 +8,27 @@ Model: `offline-extractive` · Cases: 40 · Started: 2026-12-30T04:50:39.874Z
 
 | Metric | Value |
 |---|---|
-| Pass rate | 77.5% |
+| Pass rate | 79.5% |
 | Retrieval recall (answerable) | 100.0% |
-| MRR | 0.967 |
-| Evidence recall (key facts in retrieved passages) | 97.1% |
-| Keyword recall | 74.3% |
-| Citation precision | 96.0% |
+| MRR | 0.970 |
+| Evidence recall (key facts in retrieved passages) | 97.4% |
+| Keyword recall | 76.9% |
+| Citation precision | 95.0% |
 | Groundedness | 100.0% |
 | Correct refusals (unanswerable) | 100.0% |
-| False refusals (answerable) | 11.4% |
-| Latency p50 / p95 | 1 ms / 5 ms |
+| False refusals (answerable) | 10.3% |
+| Latency p50 / p95 | 1 ms / 4 ms |
 | Avg model calls / tool calls | 2.00 / 1.05 |
-| Tokens in / out | 36947 / 3377 |
+| Tokens in / out | 41284 / 3784 |
 
 ## Retrieval ablation (question as query, no model)
 
 | Retriever | Doc recall@4 | Doc MRR | Evidence recall@4 | Evidence MRR |
 |---|---|---|---|---|
-| bm25 | 100.0% | 0.986 | 97.1% | 0.924 |
-| vector | 98.6% | 0.971 | 95.7% | 0.857 |
-| hybrid | 100.0% | 0.957 | 97.1% | 0.871 |
-| rerank | 100.0% | 0.967 | 97.1% | 0.905 |
+| bm25 | 100.0% | 0.987 | 97.4% | 0.932 |
+| vector | 98.7% | 0.974 | 96.2% | 0.872 |
+| hybrid | 100.0% | 0.962 | 97.4% | 0.885 |
+| rerank | 100.0% | 0.970 | 97.4% | 0.915 |
 
 ## Failures (9)
 
