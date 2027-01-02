@@ -3,6 +3,7 @@ import { tokenize } from "../retrieval/tokenize.js";
 
 export const CITATION_RE = /\[c:([^\]\s]+)\]/g;
 export const REFUSAL_TEXT = "I couldn't find this in the runbooks.";
+export const CORRECTION_PREFIX = "Your answer failed citation verification:";
 const REFUSAL_RE =
   /couldn'?t find (this|that|anything)|not (covered|documented) in the (runbooks|docs)|no (relevant )?information/i;
 
@@ -109,7 +110,7 @@ export function correctionPrompt(v: Verification): string {
       return `- "${s.text}" ${why}`;
     });
   return [
-    "Your answer failed citation verification:",
+    CORRECTION_PREFIX,
     ...problems,
     "Rewrite the answer. Every factual sentence must end with a [c:id] citation to a passage you retrieved, " +
       "and must be supported by that passage. Search again if you need more evidence. " +

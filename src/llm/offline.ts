@@ -1,3 +1,4 @@
+import { CONTEXT_MARKER } from "../agent/conversation.js";
 import type {
   ChatModel,
   ChatRequest,
@@ -7,7 +8,7 @@ import type {
   TextBlock,
   ToolResultBlock,
 } from "../core/types.js";
-import { REFUSAL_TEXT, splitSentences } from "../grounding/verify.js";
+import { CORRECTION_PREFIX, REFUSAL_TEXT, splitSentences } from "../grounding/verify.js";
 import { tokenize } from "../retrieval/tokenize.js";
 
 interface Passage {
@@ -46,11 +47,17 @@ export class OfflineModel implements ChatModel {
   }
 
   async complete(request: ChatRequest): Promise<ChatResponse> {
-    const question = firstUserText(request.messages);
-    const subQueries = splitQuestion(question);
-    const results = request.messages.flatMap((m) =>
-      m.content.filter((b): b is ToolResultBlock => b.type === "tool_result" && !b.isError),
+    // The current question is the last user text that isn't a verifier correction.
+    const lastQuestion = request.messages.findLastIndex(
+      (m) => m.role === "user" && userText(m) !== "" && !userText(m).startsWith(CORRECTION_PREFIX),
     );
+    const question = userText(request.messages[lastQuestion]);
+    const subQueries = splitQuestion(question);
+    const results = request.messages
+      .slice(lastQuestion + 1)
+      .flatMap((m) =>
+        m.content.filter((b): b is ToolResultBlock => b.type === "tool_result" && !b.isError),
+      );
 
     if (results.length === 0) {
       const content: ContentBlock[] = subQueries.map((query, i) => ({
@@ -66,7 +73,10 @@ export class OfflineModel implements ChatModel {
     const lines: string[] = [];
     const used = new Set<string>();
     for (const query of subQueries) {
-      for (const pick of this.bestSentences(query, passages)) {
+      // A rewritten follow-up is searched with its carried context, but the answer should
+      // match what was actually asked, so sentences are picked against the part before it.
+      const focus = query.split(CONTEXT_MARKER)[0] ?? query;
+      for (const pick of this.bestSentences(tokenize(focus).length ? focus : query, passages)) {
         if (used.has(pick.sentence)) continue;
         used.add(pick.sentence);
         lines.push(`${pick.sentence} [c:${pick.id}]`);
@@ -119,13 +129,8 @@ export class OfflineModel implements ChatModel {
   }
 }
 
-function firstUserText(messages: Message[]): string {
-  for (const m of messages) {
-    if (m.role !== "user") continue;
-    const t = m.content.find((b): b is TextBlock => b.type === "text");
-    if (t) return t.text;
-  }
-  return "";
+function userText(message: Message | undefined): string {
+  return message?.content.find((b): b is TextBlock => b.type === "text")?.text ?? "";
 }
 
 /** "How do I X? And who owns Y?" -> two searches. */

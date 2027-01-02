@@ -15,6 +15,7 @@ import {
   verifyAnswer,
 } from "../grounding/verify.js";
 import type { KnowledgeBase, RetrievalMode } from "../retrieval/knowledge-base.js";
+import { rewriteFollowUp, type Turn } from "./conversation.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
 import { defaultTools, EvidenceLog, type Tool, type ToolContext, toToolSpec } from "./tools.js";
 
@@ -83,6 +84,8 @@ export interface Citation {
 
 export interface AgentResult {
   answer: string;
+  /** The question as searched: the input itself, or its rewrite when it was a follow-up. */
+  standaloneQuestion: string;
   stoppedBecause: "answered" | "refused_by_model" | "max_steps" | "max_tokens" | "ungrounded";
   verification: Verification;
   citations: Citation[];
@@ -102,6 +105,8 @@ export interface RunAgentParams {
   tools?: Tool[];
   options?: Partial<AgentOptions>;
   onEvent?: (e: TraceEvent) => void;
+  /** Earlier turns of the same conversation, oldest first. */
+  history?: Turn[];
 }
 
 /**
@@ -135,8 +140,16 @@ export async function runAgent(params: RunAgentParams): Promise<AgentResult> {
     params.onEvent?.(e);
   };
 
+  const history = params.history ?? [];
+  const standaloneQuestion = rewriteFollowUp(params.question, history);
+  // Earlier turns go in as plain text so the model sees the conversation; their tool calls
+  // and evidence don't, so citations must come from passages retrieved for this question.
   const messages: Message[] = [
-    { role: "user", content: [{ type: "text", text: params.question }] },
+    ...history.flatMap((t): Message[] => [
+      { role: "user", content: [{ type: "text", text: t.question }] },
+      { role: "assistant", content: [{ type: "text", text: t.answer }] },
+    ]),
+    { role: "user", content: [{ type: "text", text: standaloneQuestion }] },
   ];
   const usage: Usage = { inputTokens: 0, outputTokens: 0 };
   let toolCalls = 0;
@@ -153,6 +166,7 @@ export async function runAgent(params: RunAgentParams): Promise<AgentResult> {
     emit({ type: "done", stoppedBecause });
     return {
       answer,
+      standaloneQuestion,
       stoppedBecause,
       verification,
       citations: verification.citedIds
